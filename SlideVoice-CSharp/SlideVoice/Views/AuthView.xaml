@@ -1,0 +1,59 @@
+<UserControl x:Class="SlideVoice.Views.AuthView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:SlideVoice.Controls"
+             Background="{StaticResource Brush.Black}">
+    <ScrollViewer Style="{StaticResource PageScroll}">
+        <StackPanel>
+            <TextBlock Text="SlideVoice" FontSize="32" FontWeight="Bold" Foreground="{StaticResource Brush.Yellow}"/>
+
+            <Border x:Name="CardBorder" Style="{StaticResource Card}" Width="640" Margin="0,30,0,30" Padding="34,30">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="CardMove"/>
+                </Border.RenderTransform>
+                <StackPanel>
+                    <TextBlock Text="{Binding Heading}" FontSize="30" FontWeight="Bold" Foreground="{StaticResource Brush.Yellow}"/>
+                    <TextBlock Text="{Binding Subheading}" Style="{StaticResource Text.Subtitle}"/>
+
+                    <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Имя" Style="{StaticResource Text.Label}"/>
+                        <TextBox x:Name="NameBox" Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Имя"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Логин" Style="{StaticResource Text.Label}"/>
+                    <TextBox x:Name="LoginBox" Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="Логин"/>
+
+                    <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Электронная почта" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Электронная почта"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Пароль" Style="{StaticResource Text.Label}"/>
+                    <c:PasswordInput x:Name="PasswordField" Label="Пароль"
+                                     IsRevealed="{Binding IsChecked, ElementName=RevealBox}"/>
+
+                    <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Повторите пароль" Style="{StaticResource Text.Label}"/>
+                        <c:PasswordInput x:Name="RepeatField" Label="Повторите пароль"
+                                         IsRevealed="{Binding IsChecked, ElementName=RevealBox}"/>
+                        <TextBlock Text="Не короче 8 символов, буквы и цифры." Style="{StaticResource Text.CardHint}" Margin="0,6,0,0"/>
+                    </StackPanel>
+
+                    <CheckBox x:Name="RevealBox" Content="Показать пароль" Margin="0,16,0,0"
+                              AutomationProperties.Name="Показать пароль"/>
+
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Message}"/>
+
+                    <Button Content="{Binding SubmitText}" Style="{StaticResource Button.Primary}" FontSize="20"
+                            Margin="0,20,0,10" Padding="22,15" Click="Submit_Click" IsDefault="False"
+                            AutomationProperties.Name="{Binding SubmitText}"/>
+                    <Button Content="{Binding SwitchText}" Style="{StaticResource Button.Secondary}"
+                            Command="{Binding SwitchModeCommand}" AutomationProperties.Name="{Binding SwitchText}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
