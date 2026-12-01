@@ -1,3 +1,0 @@
-python-pptx
-pyttsx3
-pywin32; sys_platform == "win32"
