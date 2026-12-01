@@ -10,22 +10,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-dotnet@v4
         with:
-          python-version: "3.12"
+          dotnet-version: "8.0.x"
 
-      - name: Установка библиотек
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
-
-      - name: Сборка exe
+      - name: Сборка одного exe-файла
         run: >
-          python -m PyInstaller --noconfirm --onefile --windowed --name SlideVoice
-          --hidden-import pyttsx3.drivers.sapi5 --hidden-import comtypes.client
-          slidevoice.py
+          dotnet publish SlideVoice/SlideVoice.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o publish
 
       - uses: actions/upload-artifact@v4
         with:
           name: SlideVoice
-          path: dist/SlideVoice.exe
+          path: publish/SlideVoice.exe
