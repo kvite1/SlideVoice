@@ -15,9 +15,10 @@ public partial class App : Application
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandledException;
 
-        var announcer = new Announcer();
+        var speech = new SpeechService();
+        var announcer = new Announcer(speech);
         FocusAnnouncer.Register(announcer);
-        _shell = new ShellViewModel(new AccountService(), new NarrationService(), announcer);
+        _shell = new ShellViewModel(new AccountService(), speech, new NarrationService(speech), announcer);
 
         MainWindow = new MainWindow { DataContext = _shell };
         MainWindow.Show();

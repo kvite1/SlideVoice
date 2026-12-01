@@ -16,11 +16,20 @@ public sealed record SlideContent(
 /// <summary>Настройки озвучивания и интерфейса конкретного пользователя.</summary>
 public sealed class NarrationSettings
 {
-    /// <summary>Скорость SAPI: от −10 (медленно) до +10 (быстро), 0 — обычная.</summary>
-    public int Rate { get; set; }
+    /// <summary>Нейросетевой голос по умолчанию: мягкий женский.</summary>
+    public const string DefaultVoiceId = "neural:ru-RU-SvetlanaNeural";
+
+    /// <summary>Голос: "neural:ru-RU-SvetlanaNeural" или "windows:Microsoft Irina Desktop".</summary>
+    public string VoiceId { get; set; } = DefaultVoiceId;
+
+    /// <summary>Скорость: от −10 (медленно) до +10 (быстро), 0 — обычная.</summary>
+    public int Rate { get; set; } = -1;
+
+    /// <summary>Тон: от −10 (ниже, мягче) до +10 (выше). Действует на нейросетевые голоса.</summary>
+    public int Pitch { get; set; } = -2;
 
     /// <summary>Громкость, 0–100 %.</summary>
-    public int Volume { get; set; } = 100;
+    public int Volume { get; set; } = 70;
 
     /// <summary>Пауза между слайдами, секунды.</summary>
     public double SlidePause { get; set; } = 2.0;
@@ -28,15 +37,12 @@ public sealed class NarrationSettings
     /// <summary>Пауза между предложениями, секунды.</summary>
     public double SentencePause { get; set; } = 0.3;
 
-    /// <summary>Имя голоса Windows; null — голос по умолчанию.</summary>
-    public string? VoiceName { get; set; }
-
     public bool ReadNotes { get; set; } = true;
     public bool ReadSlideNumbers { get; set; } = true;
     public bool ReadImageDescriptions { get; set; } = true;
     public bool SkipHiddenSlides { get; set; } = true;
 
-    /// <summary>Голосовые подсказки к элементам интерфейса.</summary>
+    /// <summary>Голосовые подсказки интерфейса (кнопки, поля, сообщения).</summary>
     public bool VoiceHints { get; set; } = true;
 
     /// <summary>Масштаб интерфейса: 1.0, 1.2 или 1.4.</summary>
@@ -65,8 +71,8 @@ public readonly record struct OperationResult(bool Success, string? Error)
     public static OperationResult Fail(string error) => new(false, error);
 }
 
-/// <summary>Голос синтезатора для выпадающего списка.</summary>
-public sealed record VoiceOption(string? Name, string Title)
+/// <summary>Голос для выпадающего списка.</summary>
+public sealed record VoiceOption(string Id, string Title)
 {
     public override string ToString() => Title;
 }

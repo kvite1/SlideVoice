@@ -30,7 +30,7 @@ public partial class HomeView : UserControl
         {
             if (e.Key == Key.Enter && DataContext is HomeViewModel vm)
             {
-                vm.PlayCommand.Execute(null);
+                vm.PlaySlideCommand.Execute(null);
                 e.Handled = true;
             }
         };

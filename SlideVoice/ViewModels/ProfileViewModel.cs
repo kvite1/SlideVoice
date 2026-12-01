@@ -23,7 +23,11 @@ public sealed partial class ProfileViewModel : PageViewModel
     public override string HelpText =>
         "Профиль. В первой карточке можно изменить имя, логин и почту и нажать Сохранить данные. " +
         "Во второй — смена пароля: введите текущий пароль и дважды новый, затем нажмите Сменить пароль. " +
-        "Escape — назад.";
+        "Escape или кнопка Назад слева вверху — вернуться на главный экран.";
+
+    public override bool CanGoBack => true;
+
+    public override void GoBack() => Shell.ShowHome();
 
     public override string EntryAnnouncement => "Профиль. Для справки нажмите F1.";
 
@@ -41,7 +45,4 @@ public sealed partial class ProfileViewModel : PageViewModel
         Notify(result, "Пароль изменён.");
         return result.Success;
     }
-
-    [RelayCommand]
-    private void Back() => Shell.ShowHome();
 }

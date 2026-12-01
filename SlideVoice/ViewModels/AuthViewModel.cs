@@ -15,7 +15,7 @@ public sealed partial class AuthViewModel : PageViewModel
     public bool AnimateEntrance { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Heading), nameof(Subheading), nameof(SubmitText), nameof(SwitchText))]
+    [NotifyPropertyChangedFor(nameof(Heading), nameof(Subheading), nameof(SubmitText), nameof(SwitchText), nameof(CanGoBack))]
     private bool _isRegisterMode;
 
     [ObservableProperty]
@@ -41,6 +41,11 @@ public sealed partial class AuthViewModel : PageViewModel
 
     public override string EntryAnnouncement =>
         (IsRegisterMode ? "Регистрация." : "Вход в СлайдВойс.") + " Для справки нажмите F1.";
+
+    /// <summary>Из регистрации можно вернуться ко входу.</summary>
+    public override bool CanGoBack => IsRegisterMode;
+
+    public override void GoBack() => SwitchMode();
 
     [RelayCommand]
     private void SwitchMode()

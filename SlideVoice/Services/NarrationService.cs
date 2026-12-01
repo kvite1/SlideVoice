@@ -1,7 +1,5 @@
-using System.IO;
 using System.Globalization;
-using System.Speech.AudioFormat;
-using System.Speech.Synthesis;
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using SlideVoice.Models;
@@ -9,157 +7,155 @@ using SlideVoice.Models;
 namespace SlideVoice.Services;
 
 /// <summary>
-/// Озвучивание презентации через встроенный синтезатор Windows (SAPI):
-/// работает без интернета, поддерживает отмену и экспорт в WAV.
+/// Чтение презентации вслух и экспорт в WAV. Речь синтезируется по предложениям,
+/// следующие предложения готовятся заранее, пока звучит текущее, — поэтому
+/// нейросетевой голос читает без задержек между фразами.
 /// </summary>
 public sealed class NarrationService : IDisposable
 {
-    private const int SampleRate = 22050;
-    private const short Bits = 16;
-    private const short Channels = 1;
-    private const int BytesPerSecond = SampleRate * Bits / 8 * Channels;
+    private const int Prefetch = 3;
+    private readonly SpeechService _speech;
+    private readonly AudioPlayer _player = new();
 
-    private readonly SpeechSynthesizer _synth = new();
+    public NarrationService(SpeechService speech) => _speech = speech;
 
-    public NarrationService() => _synth.SetOutputToDefaultAudioDevice();
+    public IReadOnlyList<VoiceOption> GetVoices() => _speech.GetVoices();
 
-    public IReadOnlyList<VoiceOption> GetVoices()
-    {
-        var voices = new List<VoiceOption> { new(null, "Голос Windows по умолчанию") };
-        try
-        {
-            voices.AddRange(_synth.GetInstalledVoices()
-                .Where(v => v.Enabled)
-                .Select(v => new VoiceOption(v.VoiceInfo.Name,
-                    $"{v.VoiceInfo.Name} — {v.VoiceInfo.Culture.DisplayName}")));
-        }
-        catch (Exception)
-        {
-            // Нет доступа к голосам — остаётся голос по умолчанию
-        }
-        return voices;
-    }
-
-    /// <summary>Читает слайды вслух начиная с <paramref name="start"/>; progress получает номер текущего слайда в списке.</summary>
-    public async Task NarrateAsync(IReadOnlyList<SlideContent> slides, int start, NarrationSettings settings,
+    /// <summary>
+    /// Читает слайды с <paramref name="first"/> по <paramref name="last"/> включительно.
+    /// progress получает индекс слайда в списке, который сейчас читается.
+    /// </summary>
+    public async Task NarrateAsync(IReadOnlyList<SlideContent> slides, int first, int last, NarrationSettings settings,
                                    IProgress<int>? progress, CancellationToken ct)
     {
-        Configure(_synth, settings);
-        for (var i = start; i < slides.Count; i++)
+        var parts = Split(slides, first, last, settings);
+        var pending = new Dictionary<int, Task<AudioClip>>();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            progress?.Report(i);
-            var text = SpeechText.Compose(slides[i], slides.Count, settings);
-            foreach (var sentence in SpeechText.Sentences(text))
+            var currentSlide = -1;
+            for (var k = 0; k < parts.Count; k++)
             {
-                await SpeakAsync(sentence, ct);
-                await Task.Delay(TimeSpan.FromSeconds(settings.SentencePause), ct);
+                for (var j = k; j < Math.Min(parts.Count, k + Prefetch); j++)
+                    if (!pending.ContainsKey(j))
+                        pending[j] = _speech.SynthesizeAsync(parts[j].Text, settings, stop.Token);
+
+                var clip = await pending[k];
+                pending.Remove(k);
+                if (parts[k].SlideIndex != currentSlide)
+                {
+                    currentSlide = parts[k].SlideIndex;
+                    progress?.Report(currentSlide);
+                }
+
+                await _player.PlayAsync(clip, settings.Volume / 100.0, ct);
+                var pause = parts[k].EndsSlide && k < parts.Count - 1 ? settings.SlidePause : settings.SentencePause;
+                await Task.Delay(TimeSpan.FromSeconds(pause), ct);
             }
-            if (i < slides.Count - 1)
-                await Task.Delay(TimeSpan.FromSeconds(settings.SlidePause), ct);
+        }
+        finally
+        {
+            stop.Cancel();   // останавливаем заранее начатый синтез
+            foreach (var task in pending.Values) _ = task.ContinueWith(t => t.Exception, TaskScheduler.Default);
         }
     }
 
     /// <summary>Пример звучания с указанными настройками.</summary>
     public async Task PreviewAsync(NarrationSettings settings, CancellationToken ct)
     {
-        Configure(_synth, settings);
-        foreach (var sentence in new[] { "Это пример озвучки.", "Так будет звучать ваша презентация.",
-                                         "Между предложениями слышна пауза." })
-        {
-            await SpeakAsync(sentence, ct);
-            await Task.Delay(TimeSpan.FromSeconds(settings.SentencePause), ct);
-        }
+        var sample = new SlideContent(1, "Пример озвучки",
+            new[] { "Так будет звучать ваша презентация.", "Между предложениями слышна пауза." },
+            Array.Empty<string>(), Array.Empty<string>(), "", false);
+        var preview = settings.Clone();
+        preview.ReadSlideNumbers = false;
+        await NarrateAsync(new[] { sample }, 0, 0, preview, null, ct);
     }
 
+    public void Stop() => _player.Stop();
+
     /// <summary>
-    /// Записывает озвучку в WAV. Рядом сохраняются тайминги слайдов (.json)
+    /// Записывает озвучку в WAV. Рядом сохраняются тайминги слайдов (.timings.json)
     /// и субтитры (.vtt), чтобы аудио можно было синхронизировать со слайдами.
     /// </summary>
-    public Task<ExportResult> ExportAsync(IReadOnlyList<SlideContent> slides, NarrationSettings settings,
-                                          string path, IProgress<(int Done, int Total)>? progress,
-                                          CancellationToken ct) =>
-        Task.Run(() =>
+    public async Task<ExportResult> ExportAsync(IReadOnlyList<SlideContent> slides, NarrationSettings settings,
+                                                string path, IProgress<(int Done, int Total)>? progress,
+                                                CancellationToken ct)
+    {
+        var parts = Split(slides, 0, slides.Count - 1, settings);
+        var samples = new List<float>(AudioClip.SampleRate * 60);
+        var timings = new List<SlideTiming>();
+        var texts = new List<string>();
+        TimeSpan Now() => TimeSpan.FromSeconds((double)samples.Count / AudioClip.SampleRate);
+
+        var slideStart = TimeSpan.Zero;
+        for (var k = 0; k < parts.Count; k++)
         {
-            using var synth = new SpeechSynthesizer();
-            Configure(synth, settings);
-            var format = new SpeechAudioFormatInfo(SampleRate, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
-
-            using var pcm = new MemoryStream();
-            var timings = new List<SlideTiming>();
-            var texts = new List<string>();
-
-            for (var i = 0; i < slides.Count; i++)
+            ct.ThrowIfCancellationRequested();
+            var part = parts[k];
+            if (k == 0 || parts[k - 1].SlideIndex != part.SlideIndex)
             {
-                ct.ThrowIfCancellationRequested();
-                progress?.Report((i, slides.Count));
-                var start = Position(pcm);
-                var text = SpeechText.Compose(slides[i], slides.Count, settings);
-                texts.Add(text);
-
-                foreach (var sentence in SpeechText.Sentences(text))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    using var chunk = new MemoryStream();
-                    synth.SetOutputToAudioStream(chunk, format);
-                    synth.Speak(sentence);
-                    synth.SetOutputToNull();
-                    chunk.WriteTo(pcm);
-                    WriteSilence(pcm, settings.SentencePause);
-                }
-
-                var speechEnd = Position(pcm);
-                if (i < slides.Count - 1) WriteSilence(pcm, settings.SlidePause);
-                timings.Add(new SlideTiming(slides[i].Number, slides[i].Title, start, speechEnd, Position(pcm)));
+                slideStart = Now();
+                progress?.Report((part.SlideIndex, slides.Count));
             }
 
-            progress?.Report((slides.Count, slides.Count));
-            WaveFile.Write(path, pcm.GetBuffer().AsSpan(0, (int)pcm.Length), SampleRate, Bits, Channels);
+            var clip = await _speech.SynthesizeAsync(part.Text, settings, ct);
+            samples.AddRange(clip.Samples);
+            AddSilence(samples, settings.SentencePause);
+
+            if (part.EndsSlide)
+            {
+                var speechEnd = Now();
+                if (part.SlideIndex < slides.Count - 1) AddSilence(samples, settings.SlidePause);
+                var slide = slides[part.SlideIndex];
+                timings.Add(new SlideTiming(slide.Number, slide.Title, slideStart, speechEnd, Now()));
+                texts.Add(SpeechText.Compose(slide, slides.Count, settings));
+            }
+        }
+
+        progress?.Report((slides.Count, slides.Count));
+        await Task.Run(() =>
+        {
+            WaveFile.Write(path, ToPcm16(samples), AudioClip.SampleRate, 16, 1);
             WriteTimings(path, timings);
             WriteSubtitles(path, timings, texts);
-            return new ExportResult(path, Position(pcm), timings);
         }, ct);
+        return new ExportResult(path, Now(), timings);
+    }
 
-    public void Dispose() => _synth.Dispose();
+    public void Dispose() => _player.Dispose();
 
     // ----------------------------------------------------------------------
 
-    private async Task SpeakAsync(string text, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var prompt = new Prompt(text);
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    private sealed record Part(int SlideIndex, string Text, bool EndsSlide);
 
-        void OnCompleted(object? sender, SpeakCompletedEventArgs e)
+    private static List<Part> Split(IReadOnlyList<SlideContent> slides, int first, int last, NarrationSettings settings)
+    {
+        var parts = new List<Part>();
+        for (var i = Math.Max(0, first); i <= Math.Min(last, slides.Count - 1); i++)
         {
-            if (!ReferenceEquals(e.Prompt, prompt)) return;
-            _synth.SpeakCompleted -= OnCompleted;
-            if (e.Cancelled) done.TrySetCanceled(ct);
-            else if (e.Error is not null) done.TrySetException(e.Error);
-            else done.TrySetResult();
+            var sentences = SpeechText.Sentences(SpeechText.Compose(slides[i], slides.Count, settings));
+            for (var j = 0; j < sentences.Count; j++)
+                parts.Add(new Part(i, sentences[j], j == sentences.Count - 1));
         }
-
-        _synth.SpeakCompleted += OnCompleted;
-        using var registration = ct.Register(() => _synth.SpeakAsyncCancel(prompt));
-        _synth.SpeakAsync(prompt);
-        await done.Task;
+        return parts;
     }
 
-    private static void Configure(SpeechSynthesizer synth, NarrationSettings s)
+    private static void AddSilence(List<float> samples, double seconds)
     {
-        synth.Rate = Math.Clamp(s.Rate, -10, 10);
-        synth.Volume = Math.Clamp(s.Volume, 0, 100);
-        if (string.IsNullOrEmpty(s.VoiceName)) return;
-        try { synth.SelectVoice(s.VoiceName); }
-        catch (ArgumentException) { /* голос удалён из системы — остаётся текущий */ }
+        var count = (int)(seconds * AudioClip.SampleRate);
+        for (var i = 0; i < count; i++) samples.Add(0f);
     }
 
-    private static TimeSpan Position(Stream pcm) => TimeSpan.FromSeconds((double)pcm.Length / BytesPerSecond);
-
-    private static void WriteSilence(Stream pcm, double seconds)
+    private static byte[] ToPcm16(List<float> samples)
     {
-        var bytes = (int)(seconds * SampleRate) * (Bits / 8) * Channels;
-        if (bytes > 0) pcm.Write(new byte[bytes]);
+        var bytes = new byte[samples.Count * 2];
+        for (var i = 0; i < samples.Count; i++)
+        {
+            var value = (short)Math.Clamp(samples[i] * 32767f, short.MinValue, short.MaxValue);
+            bytes[i * 2] = (byte)value;
+            bytes[i * 2 + 1] = (byte)(value >> 8);
+        }
+        return bytes;
     }
 
     private static void WriteTimings(string audioPath, IReadOnlyList<SlideTiming> timings)

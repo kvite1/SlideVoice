@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="{StaticResource Brush.Black}">
     <UserControl.InputBindings>
-        <KeyBinding Key="Escape" Command="{Binding BackCommand}"/>
         <KeyBinding Modifiers="Control" Key="S" Command="{Binding SaveCommand}"/>
     </UserControl.InputBindings>
 
@@ -21,9 +20,6 @@
     <ScrollViewer Style="{StaticResource PageScroll}">
         <StackPanel MaxWidth="1100">
             <DockPanel Margin="0,0,0,22">
-                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="Назад  (Esc)" FontSize="16"
-                        Style="{StaticResource Button.Secondary}" Command="{Binding BackCommand}"
-                        AutomationProperties.Name="Назад без сохранения. Escape"/>
                 <StackPanel>
                     <TextBlock Text="Настройки озвучки" Style="{StaticResource Text.Title}"/>
                     <TextBlock Text="Голос, скорость, интервалы и внешний вид" Style="{StaticResource Text.Subtitle}"/>
@@ -34,15 +30,26 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="01   Голос" Style="{StaticResource Text.CardTitle}"/>
-                    <TextBlock Text="Скорость и громкость речи. 0 — обычная скорость, минус — медленнее, плюс — быстрее."
-                               Style="{StaticResource Text.CardHint}"/>
+                    <TextBlock Style="{StaticResource Text.CardHint}"
+                               Text="Нейросетевые голоса звучат естественно и требуют интернета. Без интернета программа сама переключится на голос Windows."/>
+
+                    <TextBlock Text="Голос" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
+                    <ComboBox x:Name="VoiceBox" ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice}"
+                              DisplayMemberPath="Title" AutomationProperties.Name="Голос"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Rate, StringFormat='{}{0:+0;−0;0}'}"/>
                         <TextBlock Text="Скорость речи" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
-                    <Slider x:Name="FirstSlider" Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
-                            Value="{Binding Rate}" AutomationProperties.Name="Скорость речи"/>
+                    <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
+                            Value="{Binding Rate}" AutomationProperties.Name="Скорость речи. Минус — медленнее, плюс — быстрее"/>
+
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Pitch, StringFormat='{}{0:+0;−0;0}'}"/>
+                        <TextBlock Text="Тон голоса" Style="{StaticResource Text.Label}"/>
+                    </DockPanel>
+                    <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
+                            Value="{Binding Pitch}" AutomationProperties.Name="Тон голоса. Минус — ниже и мягче, плюс — выше"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Volume, StringFormat='{}{0:0} %'}"/>
@@ -51,11 +58,8 @@
                     <Slider Minimum="10" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Tag="процентов"
                             Value="{Binding Volume}" AutomationProperties.Name="Громкость"/>
 
-                    <TextBlock Text="Голос" Style="{StaticResource Text.Label}"/>
-                    <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice}"
-                              DisplayMemberPath="Title" AutomationProperties.Name="Голос"/>
                     <TextBlock Style="{StaticResource Text.CardHint}" Margin="0,8,0,0"
-                               Text="Русские голоса добавляются в Windows: Параметры → Время и язык → Речь → Добавить голоса."/>
+                               Text="Совет: для мягкого звучания понизьте тон на 2–3 деления и уменьшите громкость до 60–70 %."/>
                 </StackPanel>
             </Border>
 
@@ -102,7 +106,7 @@
                 <StackPanel>
                     <TextBlock Text="04   Интерфейс" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Text="Размер элементов и голосовые подсказки." Style="{StaticResource Text.CardHint}"/>
-                    <CheckBox Content="Голосовые подсказки к кнопкам и полям" IsChecked="{Binding VoiceHints}"
+                    <CheckBox Content="Голосовые подсказки к кнопкам и полям (также F4 в любом месте)" IsChecked="{Binding VoiceHints}"
                               AutomationProperties.Name="Голосовые подсказки к кнопкам и полям"/>
                     <TextBlock Text="Размер интерфейса" Style="{StaticResource Text.Label}"/>
                     <ComboBox ItemsSource="{Binding Scales}" SelectedItem="{Binding SelectedScale}"

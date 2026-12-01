@@ -3,16 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:SlideVoice.Controls"
              Background="{StaticResource Brush.Black}">
-    <UserControl.InputBindings>
-        <KeyBinding Key="Escape" Command="{Binding BackCommand}"/>
-    </UserControl.InputBindings>
-
     <ScrollViewer Style="{StaticResource PageScroll}">
         <StackPanel MaxWidth="1000">
             <DockPanel Margin="0,0,0,22">
-                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="Назад  (Esc)" FontSize="16"
-                        Style="{StaticResource Button.Secondary}" Command="{Binding BackCommand}"
-                        AutomationProperties.Name="Назад. Escape"/>
                 <StackPanel>
                     <TextBlock Text="Мой профиль" Style="{StaticResource Text.Title}"/>
                     <TextBlock Text="{Binding MemberSince}" Style="{StaticResource Text.Subtitle}"/>

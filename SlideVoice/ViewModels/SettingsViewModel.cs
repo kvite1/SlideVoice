@@ -16,7 +16,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public SettingsViewModel(ShellViewModel shell) : base(shell)
     {
-        Voices = shell.Narration.GetVoices();
+        Voices = shell.Speech.GetVoices();
         Load(shell.Settings);
     }
 
@@ -30,6 +30,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     };
 
     [ObservableProperty] private double _rate;
+    [ObservableProperty] private double _pitch;
     [ObservableProperty] private double _volume;
     [ObservableProperty] private double _slidePause;
     [ObservableProperty] private double _sentencePause;
@@ -44,7 +45,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override string HelpText =>
         "Настройки. Переходите между настройками клавишей Tab. Ползунки двигаются стрелками, " +
         "переключатели — пробелом. Кнопка Прослушать озвучит пример с новыми настройками. " +
-        "Не забудьте нажать Сохранить. Escape — назад без сохранения.";
+        "Не забудьте нажать Сохранить. Escape или кнопка Назад слева вверху — выйти без сохранения.";
+
+    public override bool CanGoBack => true;
+
+    public override void GoBack() => Shell.ShowHome();
 
     public override string EntryAnnouncement => "Настройки озвучки. Для справки нажмите F1.";
 
@@ -79,9 +84,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         Notify("Восстановлены стандартные значения. Нажмите Сохранить, чтобы применить их.");
     }
 
-    [RelayCommand]
-    private void Back() => Shell.ShowHome();
-
     public override void OnLeaving() => StopPreview();
 
     private void StopPreview()
@@ -93,10 +95,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void Load(NarrationSettings s)
     {
         Rate = s.Rate;
+        Pitch = s.Pitch;
         Volume = s.Volume;
         SlidePause = s.SlidePause;
         SentencePause = s.SentencePause;
-        SelectedVoice = Voices.FirstOrDefault(v => v.Name == s.VoiceName) ?? Voices[0];
+        SelectedVoice = Voices.FirstOrDefault(v => v.Id == s.VoiceId) ?? Voices[0];
         SelectedScale = Scales.OrderBy(o => Math.Abs(o.Value - s.UiScale)).First();
         ReadNotes = s.ReadNotes;
         ReadSlideNumbers = s.ReadSlideNumbers;
@@ -108,10 +111,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     private NarrationSettings ToSettings() => new()
     {
         Rate = (int)Math.Round(Rate),
+        Pitch = (int)Math.Round(Pitch),
         Volume = (int)Math.Round(Volume),
         SlidePause = Math.Round(SlidePause, 1),
         SentencePause = Math.Round(SentencePause, 1),
-        VoiceName = SelectedVoice?.Name,
+        VoiceId = SelectedVoice?.Id ?? NarrationSettings.DefaultVoiceId,
         UiScale = SelectedScale?.Value ?? 1.0,
         ReadNotes = ReadNotes,
         ReadSlideNumbers = ReadSlideNumbers,

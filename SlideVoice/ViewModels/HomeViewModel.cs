@@ -22,6 +22,7 @@ public sealed partial class HomeViewModel : PageViewModel
     private readonly string? _greeting;
     private CancellationTokenSource? _cts;
     private bool _isNarrating;
+    private bool _singleSlideMode;
 
     public HomeViewModel(ShellViewModel shell, string? greeting) : base(shell)
     {
@@ -55,8 +56,9 @@ public sealed partial class HomeViewModel : PageViewModel
     public string SlideText => SelectedSlide?.FullText ?? "Здесь появится текст выбранного слайда.";
 
     public override string HelpText =>
-        "Главный экран. Клавиши: Ctrl O — открыть презентацию. F5 — озвучить с выбранного слайда. " +
-        "Escape — остановить. Page Down — следующий слайд, Page Up — предыдущий. " +
+        "Главный экран. Клавиши: Ctrl O — открыть презентацию. F5 — озвучить всю презентацию с начала. " +
+        "Shift F5 — озвучить только выбранный слайд. Escape — остановить. " +
+        "Page Down — следующий слайд, Page Up — предыдущий. " +
         "Ctrl S — сохранить озвучку в файл. F2 — настройки, F3 — профиль. F1 — эта справка.";
 
     public override string EntryAnnouncement =>
@@ -96,7 +98,7 @@ public sealed partial class HomeViewModel : PageViewModel
             Progress = 0;
             var hidden = slides.Count(s => s.IsHidden);
             Notify($"Презентация открыта. Слайдов: {slides.Count}" +
-                   (hidden > 0 ? $", из них скрытых: {hidden}" : "") + ". Нажмите F5, чтобы начать.");
+                   (hidden > 0 ? $", из них скрытых: {hidden}" : "") + ". F5 — озвучить всю презентацию.");
         }
         catch (Exception ex)   // повреждённый файл, нет доступа, не .pptx и т. п.
         {
@@ -108,11 +110,20 @@ public sealed partial class HomeViewModel : PageViewModel
         }
     }
 
+    /// <summary>Вся презентация с первого слайда до последнего.</summary>
     [RelayCommand]
-    private void Play()
+    private void PlayAll()
     {
         if (!EnsureOpened()) return;
-        _ = NarrateFromAsync(SelectedSlide?.Index ?? 0);
+        _ = NarrateAsync(0, singleSlide: false);
+    }
+
+    /// <summary>Только выбранный слайд.</summary>
+    [RelayCommand]
+    private void PlaySlide()
+    {
+        if (!EnsureOpened()) return;
+        _ = NarrateAsync(SelectedSlide?.Index ?? 0, singleSlide: true);
     }
 
     [RelayCommand]
@@ -181,14 +192,16 @@ public sealed partial class HomeViewModel : PageViewModel
 
     // ----- озвучивание -----------------------------------------------------
 
-    private async Task NarrateFromAsync(int start)
+    private async Task NarrateAsync(int start, bool singleSlide)
     {
         CancelWork();
-        var slides = PlayableSlides();
-        var startNumber = Slides[Math.Clamp(start, 0, Slides.Count - 1)].Content.Number;
-        var startInPlayable = Math.Max(0, slides.ToList().FindIndex(s => s.Number >= startNumber));
+        var startSlide = Slides[Math.Clamp(start, 0, Slides.Count - 1)].Content;
+        // Отдельный слайд читается всегда, даже скрытый; вся презентация — по настройке «Пропускать скрытые»
+        IReadOnlyList<SlideContent> slides = singleSlide ? new[] { startSlide } : PlayableSlides();
+        var startInPlayable = Math.Max(0, slides.ToList().FindIndex(s => s.Number >= startSlide.Number));
         var cts = BeginWork();
         _isNarrating = true;
+        _singleSlideMode = singleSlide;
         Shell.Announcer.Muted = true;   // подсказки не перебивают чтение
         var finished = false;
         try
@@ -197,10 +210,11 @@ public sealed partial class HomeViewModel : PageViewModel
             {
                 var number = slides[i].Number;
                 SelectedSlide = Slides.FirstOrDefault(s => s.Content.Number == number);
-                Status = $"Читаю слайд {number} из {Slides.Count}";
-                Progress = (i + 1.0) / slides.Count;
+                Status = singleSlide ? $"Читаю слайд {number}" : $"Читаю слайд {number} из {Slides.Count}";
+                Progress = singleSlide ? 0.5 : (i + 1.0) / slides.Count;
             });
-            await Shell.Narration.NarrateAsync(slides, startInPlayable, Shell.Settings, progress, cts.Token);
+            await Shell.Narration.NarrateAsync(slides, startInPlayable, slides.Count - 1, Shell.Settings,
+                                               progress, cts.Token);
             finished = true;
         }
         catch (OperationCanceledException)
@@ -222,8 +236,9 @@ public sealed partial class HomeViewModel : PageViewModel
 
         if (finished)
         {
-            Status = "Презентация озвучена полностью";
-            Notify("Презентация озвучена полностью.");
+            Progress = 1;
+            Status = singleSlide ? $"Слайд {startSlide.Number} прочитан" : "Презентация озвучена полностью";
+            Notify(singleSlide ? "Слайд прочитан." : "Презентация озвучена полностью.");
         }
     }
 
@@ -231,10 +246,11 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         if (!EnsureOpened()) return;
         var wasPlaying = _isNarrating;
+        var wasSingle = _singleSlideMode;
         var index = Math.Clamp((SelectedSlide?.Index ?? 0) + delta, 0, Slides.Count - 1);
         CancelWork();
         SelectedSlide = Slides[index];
-        if (wasPlaying) _ = NarrateFromAsync(index);
+        if (wasPlaying) _ = NarrateAsync(index, wasSingle);
     }
 
     private IReadOnlyList<SlideContent> PlayableSlides()
@@ -253,7 +269,7 @@ public sealed partial class HomeViewModel : PageViewModel
         for (var i = 0; i < session.Slides.Count; i++) Slides.Add(new SlideItem(i, session.Slides[i]));
         FileName = Path.GetFileName(session.Path);
         SelectedSlide = Slides.ElementAtOrDefault(session.SelectedIndex) ?? Slides.FirstOrDefault();
-        Status = $"Слайдов: {Slides.Count}. Нажмите «Озвучить» или F5.";
+        Status = $"Слайдов: {Slides.Count}. F5 — вся презентация, Shift+F5 — выбранный слайд.";
     }
 
     private bool EnsureOpened()
@@ -286,6 +302,7 @@ public sealed partial class HomeViewModel : PageViewModel
         if (_cts is null) return;
         _cts.Cancel();
         _cts = null;
+        Shell.Narration.Stop();
         _isNarrating = false;
         IsBusy = false;
         Shell.Announcer.Muted = false;

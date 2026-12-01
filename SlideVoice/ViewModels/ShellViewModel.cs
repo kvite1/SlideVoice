@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SlideVoice.Models;
@@ -13,33 +15,46 @@ public sealed class PresentationSession
     public int SelectedIndex { get; set; }
 }
 
-/// <summary>Корень приложения: сервисы, текущий пользователь и навигация между экранами.</summary>
+/// <summary>Корень приложения: сервисы, текущий пользователь, навигация и голосовые подсказки.</summary>
 public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
-    private static readonly NarrationSettings GuestSettings = new();
+    private readonly NarrationSettings _guestSettings = new();
+    private bool _offlineNoticeShown;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoBack))]
     private PageViewModel? _currentPage;
 
     [ObservableProperty]
     private double _uiScale = 1.0;
 
-    public ShellViewModel(AccountService accounts, NarrationService narration, Announcer announcer)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HintsCaption))]
+    private bool _hintsEnabled = true;
+
+    public ShellViewModel(AccountService accounts, SpeechService speech, NarrationService narration, Announcer announcer)
     {
         Accounts = accounts;
+        Speech = speech;
         Narration = narration;
         Announcer = announcer;
+        speech.WentOffline += (_, _) => Application.Current?.Dispatcher.BeginInvoke(new Action(OnWentOffline));
+        ApplySettings();
         CurrentPage = new SplashViewModel(this);
         Announcer.Say(CurrentPage.EntryAnnouncement);
     }
 
     public AccountService Accounts { get; }
+    public SpeechService Speech { get; }
     public NarrationService Narration { get; }
     public Announcer Announcer { get; }
 
     public UserAccount? CurrentUser { get; private set; }
-    public NarrationSettings Settings => CurrentUser?.Settings ?? GuestSettings;
+    public NarrationSettings Settings => CurrentUser?.Settings ?? _guestSettings;
     public PresentationSession? Session { get; set; }
+
+    public bool CanGoBack => CurrentPage?.CanGoBack == true;
+    public string HintsCaption => HintsEnabled ? "Подсказки: ВКЛ" : "Подсказки: ВЫКЛ";
 
     // ----- навигация -------------------------------------------------------
 
@@ -69,19 +84,62 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         UiScale = Settings.UiScale;
         Announcer.Apply(Settings);
-    }
-
-    private void Navigate(PageViewModel page)
-    {
-        CurrentPage?.OnLeaving();
-        CurrentPage = page;
-        Announcer.Say(page.EntryAnnouncement);
+        HintsEnabled = Settings.VoiceHints;
     }
 
     [RelayCommand]
-    private void Help()
+    private void GoBack()
     {
-        if (CurrentPage is not null) Announcer.Say(CurrentPage.HelpText);
+        if (CurrentPage is { CanGoBack: true } page) page.GoBack();
+    }
+
+    [RelayCommand]
+    private void Help() => Announcer.SayAlways(CurrentPage?.HelpText ?? "");
+
+    /// <summary>Включает или выключает голосовые подсказки (кнопка в верхней панели, F4).</summary>
+    [RelayCommand]
+    private void ToggleHints()
+    {
+        var enable = !HintsEnabled;
+        Settings.VoiceHints = enable;
+        if (CurrentUser is { } user) Accounts.SaveSettings(user, Settings);
+        ApplySettings();
+        if (enable) Announcer.Say("Голосовые подсказки включены.");
+        else
+        {
+            Announcer.Stop();
+            Announcer.SayAlways("Подсказки выключены.");
+        }
+    }
+
+    /// <summary>Замолчать сейчас (клавиша Ctrl) — подсказки при этом остаются включены.</summary>
+    public void SilenceHints() => Announcer.Stop();
+
+    /// <summary>Окно свёрнуто или перешли в другую программу — подсказки замолкают.</summary>
+    public void SetWindowActive(bool active) => Announcer.Suspended = !active;
+
+    private void Navigate(PageViewModel page)
+    {
+        if (CurrentPage is not null)
+        {
+            CurrentPage.OnLeaving();
+            CurrentPage.PropertyChanged -= OnPagePropertyChanged;
+        }
+        CurrentPage = page;
+        page.PropertyChanged += OnPagePropertyChanged;
+        Announcer.Say(page.EntryAnnouncement);
+    }
+
+    private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PageViewModel.CanGoBack)) OnPropertyChanged(nameof(CanGoBack));
+    }
+
+    private void OnWentOffline()
+    {
+        if (_offlineNoticeShown) return;
+        _offlineNoticeShown = true;
+        CurrentPage?.ShowNotice("Нет связи с сервисом нейросетевых голосов — пока используется голос Windows.");
     }
 
     public void Dispose()
@@ -92,7 +150,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>Базовый класс экрана: справка, сообщение пользователю, доступ к оболочке.</summary>
+/// <summary>Базовый класс экрана: справка, кнопка «Назад», сообщение пользователю.</summary>
 public abstract partial class PageViewModel : ObservableObject
 {
     protected PageViewModel(ShellViewModel shell) => Shell = shell;
@@ -105,11 +163,23 @@ public abstract partial class PageViewModel : ObservableObject
     /// <summary>Что произносится при открытии экрана.</summary>
     public virtual string EntryAnnouncement => "";
 
+    /// <summary>Показывать ли кнопку «Назад» в левом верхнем углу.</summary>
+    public virtual bool CanGoBack => false;
+
+    public virtual void GoBack() { }
+
     [ObservableProperty]
     private string? _message;
 
     [ObservableProperty]
     private bool _isError;
+
+    /// <summary>Сообщение без озвучивания (например, о работе без интернета).</summary>
+    public void ShowNotice(string text)
+    {
+        Message = text;
+        IsError = false;
+    }
 
     protected void Notify(string text, bool error = false)
     {

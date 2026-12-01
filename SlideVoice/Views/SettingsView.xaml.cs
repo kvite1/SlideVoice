@@ -7,6 +7,6 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
-        Loaded += (_, _) => FirstSlider.Focus();
+        Loaded += (_, _) => VoiceBox.Focus();
     }
 }

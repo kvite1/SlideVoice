@@ -1,73 +1,100 @@
-using System.Speech.Synthesis;
 using SlideVoice.Models;
 
 namespace SlideVoice.Services;
 
 /// <summary>
-/// Голосовые подсказки интерфейса. Отдельный синтезатор, чтобы подсказки
-/// не смешивались с озвучиванием презентации.
+/// Голосовые подсказки интерфейса. Тот же голос, что и для презентации,
+/// но чуть тише; свой плеер, чтобы подсказки не смешивались с чтением слайдов.
 /// </summary>
 public sealed class Announcer : IDisposable
 {
-    private readonly SpeechSynthesizer? _synth;
-    private Prompt? _important;
+    private const double HintVolumeFactor = 0.85;
 
-    public Announcer()
+    private readonly SpeechService _speech;
+    private readonly AudioPlayer _player = new();
+    private CancellationTokenSource? _cts;
+    private bool _importantPlaying;
+
+    public Announcer(SpeechService speech) => _speech = speech;
+
+    public NarrationSettings Settings { get; private set; } = new();
+
+    /// <summary>Подсказки включены (переключатель в верхней панели, клавиша F4).</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Глушит подсказки, пока читается презентация.</summary>
+    public bool Muted { get; set; }
+
+    /// <summary>Окно свёрнуто или неактивно — подсказки не звучат.</summary>
+    public bool Suspended
     {
-        try
+        get => _suspended;
+        set
         {
-            _synth = new SpeechSynthesizer();
-            _synth.SetOutputToDefaultAudioDevice();
-            _synth.SpeakCompleted += (_, e) =>
-            {
-                if (ReferenceEquals(e.Prompt, _important)) _important = null;
-            };
-        }
-        catch (Exception)
-        {
-            _synth = null;   // в системе нет синтезатора — программа работает без подсказок
+            _suspended = value;
+            if (value) Stop();
         }
     }
-
-    /// <summary>Подсказки к элементам (при фокусе и наведении) включены.</summary>
-    public bool HintsEnabled { get; set; } = true;
-
-    /// <summary>Временно глушит все подсказки, например пока читается презентация.</summary>
-    public bool Muted { get; set; }
+    private bool _suspended;
 
     public void Apply(NarrationSettings settings)
     {
-        HintsEnabled = settings.VoiceHints;
-        if (_synth is null) return;
-        _synth.Rate = Math.Clamp(settings.Rate, -10, 10);
-        _synth.Volume = Math.Clamp(settings.Volume, 0, 100);
-        if (string.IsNullOrEmpty(settings.VoiceName)) return;
-        try { _synth.SelectVoice(settings.VoiceName); } catch (ArgumentException) { }
+        Settings = settings.Clone();
+        Enabled = settings.VoiceHints;
     }
 
-    /// <summary>Важное сообщение (ошибка, результат, смена экрана). Подсказки его не перебивают.</summary>
-    public void Say(string text)
-    {
-        if (_synth is null || Muted || string.IsNullOrWhiteSpace(text)) return;
-        _synth.SpeakAsyncCancelAll();
-        _important = new Prompt(text);
-        _synth.SpeakAsync(_important);
-    }
+    /// <summary>Важное сообщение (результат, ошибка, смена экрана). Подсказки его не перебивают.</summary>
+    public void Say(string text) => Speak(text, important: true, force: false);
 
-    /// <summary>Подсказка к элементу интерфейса — произносится, только если не звучит важное сообщение.</summary>
+    /// <summary>Справка по F1 — звучит, даже если подсказки выключены.</summary>
+    public void SayAlways(string text) => Speak(text, important: true, force: true);
+
+    /// <summary>Название элемента при фокусе или наведении.</summary>
     public void Hint(string text)
     {
-        if (_synth is null || Muted || !HintsEnabled || _important is not null) return;
-        if (string.IsNullOrWhiteSpace(text)) return;
-        _synth.SpeakAsyncCancelAll();
-        _synth.SpeakAsync(text);
+        if (_importantPlaying) return;
+        Speak(text, important: false, force: false);
     }
 
     public void Stop()
     {
-        _important = null;
-        _synth?.SpeakAsyncCancelAll();
+        _cts?.Cancel();
+        _cts = null;
+        _importantPlaying = false;
+        _player.Stop();
     }
 
-    public void Dispose() => _synth?.Dispose();
+    private async void Speak(string text, bool important, bool force)
+    {
+        if (string.IsNullOrWhiteSpace(text) || Muted || Suspended || (!Enabled && !force)) return;
+
+        Stop();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        _importantPlaying = important;
+        try
+        {
+            var clip = await _speech.SynthesizeAsync(text, Settings, cts.Token);
+            if (cts.IsCancellationRequested || Suspended) return;
+            await _player.PlayAsync(clip, Settings.Volume / 100.0 * HintVolumeFactor, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            // Подсказка не прозвучала — интерфейс продолжает работать
+        }
+        finally
+        {
+            if (ReferenceEquals(_cts, cts))
+            {
+                _cts = null;
+                _importantPlaying = false;
+            }
+            cts.Dispose();
+        }
+    }
+
+    public void Dispose() => Stop();
 }
