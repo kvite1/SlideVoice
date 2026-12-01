@@ -1,0 +1,106 @@
+<UserControl x:Class="SlideVoice.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource Brush.Black}">
+    <UserControl.InputBindings>
+        <KeyBinding Modifiers="Control" Key="O" Command="{Binding OpenCommand}"/>
+        <KeyBinding Modifiers="Control" Key="S" Command="{Binding ExportCommand}"/>
+        <KeyBinding Key="F5" Command="{Binding PlayCommand}"/>
+        <KeyBinding Key="Escape" Command="{Binding StopCommand}"/>
+        <KeyBinding Key="F2" Command="{Binding OpenSettingsCommand}"/>
+        <KeyBinding Key="F3" Command="{Binding OpenProfileCommand}"/>
+    </UserControl.InputBindings>
+
+    <ScrollViewer Style="{StaticResource PageScroll}">
+        <StackPanel>
+            <!-- Заголовок и кнопки профиля -->
+            <DockPanel Margin="0,0,0,22">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="Настройки  (F2)" Style="{StaticResource Button.Primary}" FontSize="16"
+                            Command="{Binding OpenSettingsCommand}" Margin="0,0,10,0"
+                            AutomationProperties.Name="Настройки озвучки. Клавиша F2"/>
+                    <Button Style="{StaticResource Button.Secondary}" FontSize="16" Margin="0,0,10,0"
+                            Command="{Binding OpenProfileCommand}"
+                            AutomationProperties.Name="Профиль. Клавиша F3">
+                        <TextBlock>
+                            <Run Text="Профиль:"/> <Run Text="{Binding UserName, Mode=OneWay}"/> <Run Text=" (F3)"/>
+                        </TextBlock>
+                    </Button>
+                    <Button Content="Выйти" Style="{StaticResource Button.Secondary}" FontSize="16"
+                            Command="{Binding SignOutCommand}" AutomationProperties.Name="Выйти из профиля"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="SlideVoice" Style="{StaticResource Text.Title}"/>
+                    <TextBlock Text="Озвучивание презентаций PowerPoint для слабовидящих" Style="{StaticResource Text.Subtitle}"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- 01 Презентация -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="01   Презентация" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Style="{StaticResource Text.CardHint}"
+                               Text="Откройте файл PowerPoint (.pptx). Слева — список слайдов, справа — текст выбранного слайда."/>
+                    <DockPanel Margin="0,0,0,16">
+                        <Button x:Name="OpenButton" Content="Открыть презентацию  (Ctrl+O)" Style="{StaticResource Button.Primary}"
+                                Command="{Binding OpenCommand}" AutomationProperties.Name="Открыть презентацию. Ctrl O"/>
+                        <TextBlock Text="{Binding FileName}" FontSize="18" Foreground="{StaticResource Brush.White}"
+                                   VerticalAlignment="Center" Margin="18,0,0,0" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <Grid Height="360">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="18"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <ListBox x:Name="SlideList" ItemsSource="{Binding Slides}" SelectedItem="{Binding SelectedSlide}"
+                                 DisplayMemberPath="Caption" AutomationProperties.Name="Слайды презентации"
+                                 KeyboardNavigation.TabNavigation="Once"/>
+                        <TextBox Grid.Column="2" Style="{StaticResource TextBox.Reader}" Text="{Binding SlideText, Mode=OneWay}"
+                                 AutomationProperties.Name="Текст слайда"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Круглые кнопки управления -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,24">
+                <Button Style="{StaticResource Button.Round}" Width="140" Height="140" Command="{Binding PreviousCommand}"
+                        VerticalAlignment="Center" AutomationProperties.Name="Предыдущий слайд. Page Up">
+                    <StackPanel><TextBlock Text="◀" FontSize="30" HorizontalAlignment="Center"/><TextBlock Text="Назад" HorizontalAlignment="Center"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource Button.Round}" Width="165" Height="165" Command="{Binding StopCommand}"
+                        VerticalAlignment="Center" AutomationProperties.Name="Остановить. Escape">
+                    <StackPanel><TextBlock Text="■" FontSize="32" HorizontalAlignment="Center"/><TextBlock Text="Стоп" HorizontalAlignment="Center"/></StackPanel>
+                </Button>
+                <Button x:Name="PlayButton" Style="{StaticResource Button.Round}" Width="250" Height="250" Command="{Binding PlayCommand}"
+                        VerticalAlignment="Center" AutomationProperties.Name="Озвучить презентацию с выбранного слайда. F5">
+                    <StackPanel><TextBlock Text="▶" FontSize="48" HorizontalAlignment="Center"/><TextBlock Text="ОЗВУЧИТЬ" FontSize="24" HorizontalAlignment="Center"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource Button.Round}" Width="165" Height="165" Command="{Binding ExportCommand}"
+                        VerticalAlignment="Center" AutomationProperties.Name="Сохранить озвучку в аудиофайл. Ctrl S">
+                    <StackPanel><TextBlock Text="⬇" FontSize="32" HorizontalAlignment="Center"/><TextBlock Text="Сохранить" HorizontalAlignment="Center"/></StackPanel>
+                </Button>
+                <Button Style="{StaticResource Button.Round}" Width="140" Height="140" Command="{Binding NextCommand}"
+                        VerticalAlignment="Center" AutomationProperties.Name="Следующий слайд. Page Down">
+                    <StackPanel><TextBlock Text="▶" FontSize="30" HorizontalAlignment="Center"/><TextBlock Text="Вперёд" HorizontalAlignment="Center"/></StackPanel>
+                </Button>
+            </StackPanel>
+
+            <!-- 02 Выполнение -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="02   Выполнение" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="Здесь видно, какой слайд сейчас читается или записывается." Style="{StaticResource Text.CardHint}"/>
+                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Margin="0,0,0,14"
+                                 AutomationProperties.Name="Ход озвучивания"/>
+                    <TextBlock Text="{Binding Status}" FontSize="21" FontWeight="Bold" TextWrapping="Wrap"
+                               Foreground="{StaticResource Brush.Yellow}"/>
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Message}"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Text.Subtitle}" FontSize="15"
+                       Text="F1 — справка   ·   Ctrl+O — открыть   ·   F5 — озвучить   ·   Esc — стоп   ·   PgUp / PgDn — слайды   ·   Ctrl+S — сохранить   ·   F2 — настройки   ·   F3 — профиль"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
