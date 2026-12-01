@@ -3,65 +3,76 @@
 SlideVoice — приложение для озвучивания презентаций PowerPoint (.pptx)
 для слабовидящих людей.
 
+Внешний вид: чёрный фон, жёлтые акценты, своя верхняя панель окна,
+скруглённые карточки, большие круглые кнопки.
+
 Что умеет:
-  * заставка «SlideVoice» жёлтым цветом на чёрном фоне;
-  * регистрация и вход (пароли хранятся только в виде хэша);
+  * заставка: «SlideVoice» печатается по буквам и улетает в левый верхний угол;
+  * вход и регистрация (пароли хранятся только в виде хэша);
   * профиль: смена имени, логина, e-mail и пароля;
   * настройки озвучки: скорость, громкость, голос, паузы между слайдами
-    и между предложениями, чтение заметок докладчика;
-  * озвучивание презентации и сохранение озвучки в один WAV-файл
+    и между предложениями, чтение заметок, размер шрифта;
+  * озвучивание презентации вслух и сохранение озвучки в WAV-файл
     с файлом таймингов слайдов;
-  * доступность: крупный шрифт, высокий контраст, толстая рамка фокуса,
-    голосовые подсказки к каждой кнопке, управление с клавиатуры.
+  * доступность: крупный шрифт, высокий контраст, белая подсветка элемента
+    в фокусе, голосовые подсказки, управление с клавиатуры (F1 — справка).
 
 Запуск:  python slidevoice.py
-Нужны библиотеки:  pip install python-pptx pyttsx3
+Нужны библиотеки:  pip install -r requirements.txt
 """
 
-import hashlib          # для хэширования паролей
-import json             # для хранения пользователей в файле
+import hashlib          # хэширование паролей
+import json             # хранение пользователей в файле
+import math             # для рисования скруглённых углов
 import os
 import queue            # очередь сообщений между потоками
 import re
-import secrets          # для генерации «соли» пароля
+import secrets          # «соль» для пароля
+import sys
 import tempfile
-import threading        # речь работает в отдельном потоке, чтобы окно не зависало
+import threading        # речь работает в отдельном потоке, окно не зависает
 import time
-import wave             # склейка WAV-файлов (встроенный модуль Python)
+import wave             # склейка WAV-файлов
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, ttk
 
 # ---------------------------------------------------------------------------
 #  ЦВЕТА И ОБЩИЕ НАСТРОЙКИ
 # ---------------------------------------------------------------------------
-BLACK = "#000000"
-YELLOW = "#FFD600"      # основной жёлтый
-WHITE = "#FFFFFF"       # цвет элемента, на котором стоит фокус
-GRAY = "#2A2A2A"        # фон полей ввода и дорожек ползунков
-RED = "#FF6B6B"         # сообщения об ошибках (на чёрном хорошо читается)
+BLACK = "#000000"        # фон окна
+BAR = "#0B0B0B"          # верхняя панель окна
+SURFACE = "#111111"      # фон карточек
+FIELD = "#050505"        # фон полей ввода
+TRACK = "#333333"        # дорожка ползунков и полосы прогресса
+YELLOW = "#FFD400"       # главный жёлтый
+YELLOW_HOVER = "#FFE45E" # жёлтый при наведении мыши
+YELLOW_DOWN = "#E0B800"  # жёлтый при нажатии
+DIM = "#5C4C00"          # тёмно-жёлтая рамка карточек
+WHITE = "#FFFFFF"        # цвет фокуса и основного текста
+MUTED = "#D6D6D6"        # пояснения (всё ещё контрастно на чёрном)
+RED = "#FF7A70"          # ошибки
+FONT = "Segoe UI"        # шрифт Windows; на других системах подберётся похожий
 
 APP_NAME = "SlideVoice"
 
-# Папка, где хранятся данные пользователей: C:\Users\<имя>\SlideVoice
 DATA_DIR = Path.home() / "SlideVoice"
 USERS_FILE = DATA_DIR / "users.json"
 
-# Настройки озвучки по умолчанию для нового пользователя
 DEFAULT_SETTINGS = {
-    "rate": 160,             # скорость речи (слов в минуту, примерно)
-    "volume": 100,           # громкость в процентах
-    "slide_pause": 2.0,      # пауза между слайдами, секунды
-    "sentence_pause": 0.3,   # пауза между предложениями, секунды
-    "voice_id": "",          # выбранный голос ("" — голос системы по умолчанию)
+    "rate": 160,             # скорость речи
+    "volume": 100,           # громкость, %
+    "slide_pause": 2.0,      # пауза между слайдами, с
+    "sentence_pause": 0.3,   # пауза между предложениями, с
+    "voice_id": "",          # "" — голос системы по умолчанию
     "read_notes": True,      # читать заметки докладчика
     "read_numbers": True,    # говорить «Слайд 3 из 10»
     "hints": True,           # голосовые подсказки к кнопкам
-    "font_scale": 1.0,       # размер шрифта: 1.0, 1.25 или 1.5
+    "font_scale": 1.0,       # размер шрифта
 }
 
-FONT_SCALES = [(1.0, "Крупный"), (1.25, "Очень крупный"), (1.5, "Огромный")]
+FONT_SCALES = [(1.0, "Крупный"), (1.2, "Очень крупный"), (1.4, "Огромный")]
 
 
 # ---------------------------------------------------------------------------
@@ -390,7 +401,7 @@ class Speaker:
             if self._cancelled():
                 self.ui.put(("status", "Сохранение отменено"))
                 return
-            self.ui.put(("status", f"Записываю слайд {i + 1} из {len(slides)}…"))
+            self.ui.put(("save_progress", i + 1, len(slides)))
             f = tmp / f"slide_{i + 1:03d}.wav"
             self.engine.save_to_file(slide_to_speech(slides, i, self.settings), str(f))
             self.engine.runAndWait()
@@ -412,6 +423,243 @@ class Speaker:
         self.ui.put(("saved", str(out_path)))
 
 
+
+
+# ---------------------------------------------------------------------------
+#  ВСПОМОГАТЕЛЬНОЕ ДЛЯ РИСОВАНИЯ
+# ---------------------------------------------------------------------------
+def mix(color1, color2, t):
+    """Смешивает два цвета: t=0 — первый, t=1 — второй. Нужно для плавной подсветки."""
+    a = [int(color1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(color2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
+
+
+def rounded_rect_points(x1, y1, x2, y2, r):
+    """Точки прямоугольника со скруглёнными углами (каждый угол — дуга из 8 отрезков)."""
+    r = max(0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    corners = [(x2 - r, y1 + r, -90), (x2 - r, y2 - r, 0),
+               (x1 + r, y2 - r, 90), (x1 + r, y1 + r, 180)]
+    points = []
+    for cx, cy, start in corners:
+        for k in range(9):
+            angle = math.radians(start + k * 90 / 8)
+            points += [cx + r * math.cos(angle), cy + r * math.sin(angle)]
+    return points
+
+
+def ease_out(t):
+    """Плавное замедление в конце анимации."""
+    return 1 - (1 - t) ** 3
+
+
+def work_area():
+    """Размер экрана без панели задач Windows: (x, y, ширина, высота)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            rect = wintypes.RECT()
+            ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(rect), 0)
+            return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+        except Exception:
+            pass
+    return None
+
+
+# ---------------------------------------------------------------------------
+#  СВОИ ЭЛЕМЕНТЫ ИНТЕРФЕЙСА
+# ---------------------------------------------------------------------------
+class Card(tk.Canvas):
+    """Карточка со скруглёнными углами. Элементы кладутся в card.body."""
+
+    def __init__(self, parent, width=None, radius=24, pad=22, outline=DIM):
+        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0,
+                         height=60, **({"width": width} if width else {}))
+        self.radius, self.pad, self.outline = radius, pad, outline
+        self.body = tk.Frame(self, bg=SURFACE)
+        self._window = self.create_window(pad, pad, window=self.body, anchor="nw")
+        self.bind("<Configure>", self._redraw)
+        self.body.bind("<Configure>", self._fit_height)
+
+    def _fit_height(self, _=None):
+        need = self.body.winfo_reqheight() + 2 * self.pad
+        if int(float(self.cget("height"))) != need:
+            self.config(height=need)
+
+    def _redraw(self, _=None):
+        w, h = self.winfo_width(), self.winfo_height()
+        self.delete("shape")
+        self.create_polygon(rounded_rect_points(2, 2, w - 2, h - 2, self.radius),
+                            fill=SURFACE, outline=self.outline, width=2, tags="shape")
+        self.tag_lower("shape")
+        self.itemconfigure(self._window, width=max(1, w - 2 * self.pad))
+
+
+class RoundButton(tk.Canvas):
+    """Большая круглая кнопка: плавно светлеет при наведении, нажимается мышью,
+    Enter или Пробелом, в фокусе обводится белым кольцом."""
+
+    def __init__(self, parent, app, text, command, size=220, hint=None, font_size=20):
+        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"),
+                         highlightthickness=0, bd=0, takefocus=1, cursor="hand2")
+        self.app, self.text, self.command, self.size = app, text, command, size
+        self.font_size = font_size
+        self.hint = hint or f"Кнопка. {text.replace(chr(10), ' ')}"
+        self.glow = 0.0          # 0 — обычный цвет, 1 — цвет при наведении
+        self.glow_target = 0.0
+        self.pressed = False
+        self.focused = False
+        self._anim = None
+
+        self.bind("<Enter>", lambda e: (self._hover(True), app.announce(self.hint)))
+        self.bind("<Leave>", lambda e: (self._hover(False), self._set_pressed(False)))
+        self.bind("<ButtonPress-1>", lambda e: (self.focus_set(), self._set_pressed(True)))
+        self.bind("<ButtonRelease-1>", self._release)
+        self.bind("<Return>", self._key_press)
+        self.bind("<space>", self._key_press)
+        self.bind("<FocusIn>", lambda e: (setattr(self, "focused", True), self.draw(),
+                                          app.scroll_into_view(self), app.announce(self.hint)))
+        self.bind("<FocusOut>", lambda e: (setattr(self, "focused", False), self.draw()))
+        self.draw()
+
+    def _hover(self, on):
+        self.glow_target = 1.0 if on else 0.0
+        if self._anim is None:
+            self._animate()
+
+    def _animate(self):
+        self.glow += (self.glow_target - self.glow) * 0.3
+        if abs(self.glow - self.glow_target) < 0.02:
+            self.glow = self.glow_target
+        self.draw()
+        self._anim = None if self.glow == self.glow_target else self.after(16, self._animate)
+
+    def _set_pressed(self, value):
+        self.pressed = value
+        self.draw()
+
+    def _release(self, event):
+        inside = 0 <= event.x <= self.size and 0 <= event.y <= self.size
+        was = self.pressed
+        self._set_pressed(False)
+        if was and inside:
+            self.after(30, self.command)
+
+    def _key_press(self, _=None):
+        self._set_pressed(True)
+        self.after(90, lambda: (self._set_pressed(False), self.command()))
+        return "break"
+
+    def draw(self):
+        self.delete("all")
+        s = self.size
+        shift = 4 if self.pressed else 0
+        color = YELLOW_DOWN if self.pressed else mix(YELLOW, YELLOW_HOVER, self.glow)
+        if self.focused:                                        # белое кольцо фокуса
+            self.create_oval(2, 2, s - 2, s - 2, outline=WHITE, width=5)
+        self.create_oval(16, 19, s - 9, s - 6, fill="#2A2400", outline="")   # тень
+        self.create_oval(12 + shift, 12 + shift, s - 12 + shift, s - 12 + shift,
+                         fill=color, outline="#101010", width=3)
+        self.create_text(s / 2 + shift, s / 2 + shift, text=self.text, justify="center",
+                         fill=BLACK, width=s - 40,
+                         font=(FONT, int(self.font_size * self.app.scale), "bold"))
+
+
+class Slider(tk.Canvas):
+    """Ползунок: жёлтая заполненная дорожка, круглая ручка, значение справа.
+    Управляется мышью и стрелками (Home/End — минимум/максимум)."""
+
+    def __init__(self, parent, app, caption, frm, to, step, value, unit, on_change):
+        h = int(64 * app.scale)
+        super().__init__(parent, height=h, bg=parent.cget("bg"), highlightthickness=0,
+                         bd=0, takefocus=1, cursor="hand2")
+        self.app, self.caption, self.unit = app, caption, unit
+        self.frm, self.to, self.step = frm, to, step
+        self.value = value
+        self.on_change = on_change
+        self.focused = False
+        self._say_job = None
+
+        self.bind("<Configure>", lambda e: self.draw())
+        for key, delta in (("<Left>", -1), ("<Down>", -1), ("<Right>", 1), ("<Up>", 1)):
+            self.bind(key, lambda e, d=delta: (self.set(self.value + d * self.step), "break")[1])
+        self.bind("<Home>", lambda e: self.set(self.frm))
+        self.bind("<End>", lambda e: self.set(self.to))
+        self.bind("<Button-1>", self._mouse)
+        self.bind("<B1-Motion>", self._mouse)
+        self.bind("<FocusIn>", lambda e: (setattr(self, "focused", True), self.draw(),
+                                          app.scroll_into_view(self),
+                                          app.announce(f"Ползунок. {caption}. Сейчас {self.text()}. "
+                                                       f"Меняйте стрелками влево и вправо.")))
+        self.bind("<FocusOut>", lambda e: (setattr(self, "focused", False), self.draw()))
+
+    def text(self):
+        v = self.value
+        shown = f"{v:g}" if isinstance(v, float) else str(v)
+        return f"{shown} {self.unit}".strip()
+
+    def _geometry(self):
+        w, h = self.winfo_width(), self.winfo_height()
+        return 22, max(60, w - int(170 * self.app.scale)), h / 2
+
+    def _mouse(self, event):
+        self.focus_set()
+        x0, x1, _ = self._geometry()
+        part = min(1, max(0, (event.x - x0) / (x1 - x0)))
+        self.set(self.frm + part * (self.to - self.frm))
+
+    def set(self, v):
+        v = round(round((v - self.frm) / self.step) * self.step + self.frm, 2)
+        v = min(self.to, max(self.frm, v))
+        if self.step >= 1:
+            v = int(v)
+        if v == self.value:
+            return
+        self.value = v
+        self.on_change(v)
+        self.draw()
+        # Значение проговаривается, когда пользователь перестал двигать ползунок
+        if self._say_job:
+            self.after_cancel(self._say_job)
+        self._say_job = self.after(350, lambda: self.app.announce(self.text()))
+
+    def draw(self):
+        self.delete("all")
+        x0, x1, y = self._geometry()
+        part = (self.value - self.frm) / (self.to - self.frm)
+        xv = x0 + part * (x1 - x0)
+        self.create_line(x0, y, x1, y, fill=TRACK, width=12, capstyle="round")
+        self.create_line(x0, y, xv, y, fill=YELLOW, width=12, capstyle="round")
+        r = 17 * self.app.scale
+        if self.focused:
+            self.create_oval(xv - r - 7, y - r - 7, xv + r + 7, y + r + 7, outline=WHITE, width=4)
+        self.create_oval(xv - r, y - r, xv + r, y + r, fill=YELLOW, outline=BLACK, width=2)
+        self.create_text(x1 + 30, y, text=self.text(), anchor="w", fill=WHITE,
+                         font=(FONT, int(20 * self.app.scale), "bold"))
+
+
+class ProgressBar(tk.Canvas):
+    """Полоса прогресса со скруглёнными краями."""
+
+    def __init__(self, parent):
+        super().__init__(parent, height=22, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+        self.part = 0.0
+        self.bind("<Configure>", lambda e: self.draw())
+
+    def set(self, part):
+        self.part = min(1.0, max(0.0, part))
+        self.draw()
+
+    def draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        self.create_line(11, 11, w - 11, 11, fill=TRACK, width=16, capstyle="round")
+        if self.part > 0:
+            self.create_line(11, 11, 11 + (w - 22) * self.part, 11, fill=YELLOW,
+                             width=16, capstyle="round")
+
+
 # ---------------------------------------------------------------------------
 #  ОКНО ПРИЛОЖЕНИЯ
 # ---------------------------------------------------------------------------
@@ -422,76 +670,211 @@ class SlideVoiceApp:
         self.ui_queue = queue.Queue()
         self.speaker = Speaker(self.ui_queue)
 
-        self.user = None                  # логин вошедшего пользователя
+        self.user = None
         self.settings = dict(DEFAULT_SETTINGS)
         self.slides = []
         self.pptx_path = None
-        self.current = 0                  # номер выбранного слайда
+        self.current = 0
         self.narrating = False
         self.help_text = ""
-        self.screen_keys = []             # горячие клавиши текущего экрана
-        self.canvas = None                # прокручиваемая область (если есть)
+        self.screen_keys = []
+        self.canvas = None
+        self.msg_label = None
+        self.status_label = None
+        self.progress = None
+        self.listbox = None
+        self.maximized = False
+        self.normal_geometry = "1200x860+80+40"
 
-        root.title(APP_NAME)
-        root.configure(bg=BLACK)
-        root.geometry("1200x850")
-        root.minsize(900, 650)
-        try:
-            root.state("zoomed")          # на Windows — во весь экран
-        except tk.TclError:
-            pass
-
-        self.container = tk.Frame(root, bg=BLACK)
-        self.container.pack(fill="both", expand=True)
-
+        self.build_window()
         root.bind_all("<F1>", lambda e: self.speak_help())
-        root.protocol("WM_DELETE_WINDOW", self.quit)
+        root.bind_all("<MouseWheel>", self._wheel)
+        root.bind_all("<Alt-F4>", lambda e: self.quit())
         root.after(100, self.poll_queue)
-
         self.show_splash()
 
-    # ===== Шрифты =========================================================
+    @property
+    def scale(self):
+        return self.settings["font_scale"]
+
     def font(self, size, bold=False):
-        size = int(size * self.settings["font_scale"])
-        return ("Arial", size, "bold" if bold else "normal")
+        return (FONT, int(size * self.scale), "bold" if bold else "normal")
+
+    # ===== Окно со своей верхней панелью =================================
+    def build_window(self):
+        root = self.root
+        root.title(APP_NAME)
+        root.configure(bg=YELLOW)                 # жёлтая рамка вокруг окна
+        root.overrideredirect(True)               # убираем стандартную белую рамку Windows
+
+        style = ttk.Style(root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("SV.Vertical.TScrollbar", background=YELLOW, troughcolor=BLACK,
+                        bordercolor=BLACK, arrowcolor=BLACK, lightcolor=YELLOW,
+                        darkcolor=YELLOW, gripcount=0, arrowsize=20)
+        style.map("SV.Vertical.TScrollbar", background=[("active", YELLOW_HOVER)])
+
+        shell = tk.Frame(root, bg=YELLOW, padx=3, pady=3)
+        shell.pack(fill="both", expand=True)
+
+        bar = tk.Frame(shell, bg=BAR, height=52)
+        bar.pack(fill="x")
+        bar.pack_propagate(False)
+        dot = tk.Canvas(bar, width=18, height=52, bg=BAR, highlightthickness=0)
+        dot.pack(side="left", padx=(18, 0))
+        dot.create_oval(4, 21, 14, 31, fill=YELLOW, outline="")
+        name = tk.Label(bar, text=APP_NAME, bg=BAR, fg=YELLOW, font=(FONT, 16, "bold"))
+        name.pack(side="left", padx=(8, 0))
+
+        for glyph, cmd, hover in (("×", self.quit, "#B3261E"),
+                                  ("□", self.toggle_maximize, "#222222"),
+                                  ("—", self.minimize, "#222222")):
+            b = tk.Button(bar, text=glyph, command=cmd, bg=BAR, fg=YELLOW, bd=0,
+                          relief="flat", activebackground=hover, activeforeground=YELLOW,
+                          font=(FONT, 16, "bold"), width=4, cursor="hand2", takefocus=0)
+            b.pack(side="right", fill="y")
+            b.bind("<Enter>", lambda e, w=b, c=hover: w.config(bg=c))
+            b.bind("<Leave>", lambda e, w=b: w.config(bg=BAR))
+
+        # Окно можно двигать за верхнюю панель, двойной щелчок — развернуть
+        for w in (bar, dot, name):
+            w.bind("<ButtonPress-1>", self._drag_start)
+            w.bind("<B1-Motion>", self._drag_move)
+            w.bind("<Double-Button-1>", lambda e: self.toggle_maximize())
+
+        tk.Frame(shell, bg="#3A3100", height=1).pack(fill="x")
+        self.container = tk.Frame(shell, bg=BLACK)
+        self.container.pack(fill="both", expand=True)
+
+        grip = tk.Label(shell, text="◢", bg=BLACK, fg=YELLOW, font=(FONT, 12),
+                        cursor="size_nw_se")
+        grip.place(relx=1, rely=1, anchor="se")
+        grip.bind("<ButtonPress-1>", self._resize_start)
+        grip.bind("<B1-Motion>", self._resize_move)
+        self.grip = grip
+
+        root.geometry(self.normal_geometry)
+        self.toggle_maximize()                    # для слабовидящих сразу во весь экран
+        root.after(30, self._show_in_taskbar)
+
+    def _show_in_taskbar(self):
+        """Окно без рамки Windows по умолчанию прячет из панели задач — возвращаем его туда."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                hwnd = user32.GetParent(self.root.winfo_id())
+                ex = user32.GetWindowLongW(hwnd, -20)                 # GWL_EXSTYLE
+                ex = (ex & ~0x00000080) | 0x00040000                  # не TOOLWINDOW, а APPWINDOW
+                user32.SetWindowLongW(hwnd, -20, ex)
+                self.root.withdraw()
+                self.root.after(20, self.root.deiconify)
+            except Exception:
+                pass
+        self.root.after(80, self.root.focus_force)
+
+    def minimize(self):
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+                ctypes.windll.user32.ShowWindow(hwnd, 6)              # SW_MINIMIZE
+                return
+            except Exception:
+                pass
+        self.root.overrideredirect(False)
+        self.root.iconify()
+
+    def toggle_maximize(self):
+        if self.maximized:
+            self.root.geometry(self.normal_geometry)
+            self.maximized = False
+        else:
+            if self.root.winfo_ismapped():         # запоминаем размер, чтобы потом вернуть
+                self.normal_geometry = self.root.geometry()
+            area = work_area()
+            if area:
+                x, y, w, h = area
+            else:
+                x, y = 0, 0
+                w, h = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+            self.root.geometry(f"{w}x{h}+{x}+{y}")
+            self.maximized = True
+
+    def _drag_start(self, e):
+        self._drag = (e.x_root - self.root.winfo_x(), e.y_root - self.root.winfo_y())
+
+    def _drag_move(self, e):
+        if self.maximized:          # тянем развёрнутое окно — сначала возвращаем обычный размер
+            self.toggle_maximize()
+            self._drag = (self.root.winfo_width() // 2, 26)
+        self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
+
+    def _resize_start(self, e):
+        self._resize = (e.x_root, e.y_root, self.root.winfo_width(), self.root.winfo_height())
+
+    def _resize_move(self, e):
+        x, y, w, h = self._resize
+        self.maximized = False
+        self.root.geometry(f"{max(820, w + e.x_root - x)}x{max(600, h + e.y_root - y)}")
 
     # ===== Голос и сообщения ==============================================
     def announce(self, text, force=False):
-        """Произносит подсказку, если они включены и сейчас не идёт озвучивание."""
+        """Проговаривает подсказку (если подсказки включены и не идёт озвучивание)."""
         if self.narrating:
             return
         if force or self.settings["hints"]:
             self.speaker.say(text)
 
     def message(self, text, error=False):
-        """Показывает сообщение крупно на экране и проговаривает его."""
-        if getattr(self, "msg_label", None) and self.msg_label.winfo_exists():
-            self.msg_label.config(text=text, fg=RED if error else YELLOW)
+        """Крупное сообщение на экране + голосом."""
+        if self.msg_label is not None and self.msg_label.winfo_exists():
+            self.msg_label.config(text=("⚠  " if error else "✓  ") + text,
+                                  fg=RED if error else YELLOW)
         self.announce(text, force=True)
 
     def speak_help(self):
         if self.help_text:
             self.announce(self.help_text, force=True)
 
-    # ===== Очередь сообщений из потока речи ==============================
+    def set_status(self, text):
+        if self.status_label is not None and self.status_label.winfo_exists():
+            self.status_label.config(text=text)
+
+    def set_progress(self, part):
+        if self.progress is not None and self.progress.winfo_exists():
+            self.progress.set(part)
+
+    # ===== Сообщения из потока речи ======================================
     def poll_queue(self):
         try:
             while True:
                 msg = self.ui_queue.get_nowait()
                 kind = msg[0]
                 if kind == "slide":
-                    self.select_slide(msg[1], speak=False)
-                    self.set_status(f"Читаю слайд {msg[1] + 1} из {len(self.slides)}")
+                    i = msg[1]
+                    self.select_slide(i, speak=False)
+                    if self.slides:
+                        self.set_status(f"Читаю слайд {i + 1} из {len(self.slides)}")
+                        self.set_progress((i + 1) / len(self.slides))
+                elif kind == "save_progress":
+                    self.set_status(f"Записываю слайд {msg[1]} из {msg[2]}…")
+                    self.set_progress((msg[1] - 1) / msg[2])
                 elif kind == "status":
                     self.set_status(msg[1])
                 elif kind == "narration_end":
+                    was_playing = self.narrating      # пример в настройках сюда не попадает
                     self.narrating = False
-                    if msg[1] and self.slides:
+                    if msg[1] and was_playing:
                         self.set_status("Презентация озвучена полностью")
                         self.announce("Презентация озвучена полностью.", force=True)
                 elif kind == "saved":
                     self.narrating = False
-                    self.set_status("Аудио сохранено")
+                    self.set_progress(1)
+                    self.set_status(f"Аудио сохранено: {Path(msg[1]).name}")
                     self.message(f"Готово. Аудио сохранено в файл {Path(msg[1]).name}. "
                                  f"Рядом лежит файл с временем начала каждого слайда.")
                 elif kind == "error":
@@ -502,18 +885,13 @@ class SlideVoiceApp:
             pass
         self.root.after(100, self.poll_queue)
 
-    def set_status(self, text):
-        if getattr(self, "status_label", None) and self.status_label.winfo_exists():
-            self.status_label.config(text=text)
-
-    # ===== Переключение экранов ==========================================
+    # ===== Экраны и прокрутка ============================================
     def clear(self):
         for seq in self.screen_keys:
             self.root.unbind(seq)
         self.screen_keys = []
         self.canvas = None
-        self.msg_label = None
-        self.status_label = None
+        self.msg_label = self.status_label = self.progress = self.listbox = None
         for w in self.container.winfo_children():
             w.destroy()
 
@@ -521,25 +899,32 @@ class SlideVoiceApp:
         self.root.bind(seq, lambda e: (func(), "break")[1])
         self.screen_keys.append(seq)
 
-    def scroll_area(self):
-        """Создаёт прокручиваемую область (если экран не помещается)."""
-        canvas = tk.Canvas(self.container, bg=BLACK, highlightthickness=0)
-        bar = tk.Scrollbar(self.container, orient="vertical", command=canvas.yview,
-                           width=24, bg=YELLOW, troughcolor=BLACK)
-        inner = tk.Frame(canvas, bg=BLACK)
-        win = canvas.create_window((0, 0), window=inner, anchor="n")
+    def page(self):
+        """Прокручиваемая страница на всю ширину окна. Возвращает рамку для содержимого."""
+        canvas = tk.Canvas(self.container, bg=BLACK, highlightthickness=0, bd=0,
+                           yscrollincrement=30)
+        bar = ttk.Scrollbar(self.container, orient="vertical", command=canvas.yview,
+                            style="SV.Vertical.TScrollbar")
+        inner = tk.Frame(canvas, bg=BLACK, padx=34, pady=26)
+        win = canvas.create_window(0, 0, window=inner, anchor="nw")
         inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda e: canvas.coords(win, e.width // 2, 0))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win, width=e.width))
         canvas.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
-        self.root.bind_all("<MouseWheel>",
-                           lambda e: canvas.winfo_exists() and canvas.yview_scroll(-e.delta // 120, "units"))
         self.canvas, self.inner = canvas, inner
+        self.grip.lift()
         return inner
 
+    def _wheel(self, e):
+        if not self.canvas or not self.canvas.winfo_exists():
+            return
+        if isinstance(e.widget, (tk.Listbox, tk.Text)):
+            return                                   # у списка и текста своя прокрутка
+        self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
+
     def scroll_into_view(self, widget):
-        """При переходе Tab-ом прокручивает экран к элементу в фокусе."""
+        """При переходе Tab-ом прокручивает страницу к элементу в фокусе."""
         if not self.canvas or not self.canvas.winfo_exists():
             return
         try:
@@ -548,59 +933,97 @@ class SlideVoiceApp:
             top = self.canvas.canvasy(0)
             view = self.canvas.winfo_height()
             if y < top or y + widget.winfo_height() > top + view:
-                self.canvas.yview_moveto(max(0, (y - 60) / total))
+                self.canvas.yview_moveto(max(0, (y - 80) / total))
         except tk.TclError:
             pass
 
-    # ===== Готовые элементы интерфейса ===================================
-    def _focus_style(self, widget, hint, normal_bg, normal_fg):
-        """Элемент в фокусе становится белым и проговаривает свою подсказку."""
-        def on_in(_):
-            widget.config(bg=WHITE, fg=BLACK)
-            self.scroll_into_view(widget)
-            if hint:
-                self.announce(hint() if callable(hint) else hint)
+    # ===== Готовые элементы ==============================================
+    def label(self, parent, text, size=17, bold=False, fg=WHITE, **kw):
+        return tk.Label(parent, text=text, font=self.font(size, bold), bg=parent.cget("bg"),
+                        fg=fg, justify="left", **kw)
 
-        def on_out(_):
-            widget.config(bg=normal_bg, fg=normal_fg)
-
-        widget.bind("<FocusIn>", on_in)
-        widget.bind("<FocusOut>", on_out)
-        if hint:
-            widget.bind("<Enter>", lambda e: self.announce(hint() if callable(hint) else hint))
-
-    def button(self, parent, text, command, hint=None, size=20):
+    def button(self, parent, text, command, kind="primary", size=17, hint=None):
+        """kind="primary" — жёлтая кнопка, "secondary" — тёмная с жёлтым текстом."""
+        if kind == "primary":
+            bg, fg, over = YELLOW, BLACK, YELLOW_HOVER
+        else:
+            bg, fg, over = "#1A1A1A", YELLOW, "#2A2A2A"
         b = tk.Button(parent, text=text, command=command, font=self.font(size, True),
-                      bg=YELLOW, fg=BLACK, activebackground=WHITE, activeforeground=BLACK,
-                      relief="flat", bd=0, padx=24, pady=12, cursor="hand2",
-                      highlightthickness=5, highlightbackground=BLACK, highlightcolor=WHITE,
-                      takefocus=1)
-        self._focus_style(b, hint or (lambda: f"Кнопка. {b.cget('text')}"), YELLOW, BLACK)
+                      bg=bg, fg=fg, activebackground=WHITE, activeforeground=BLACK,
+                      relief="flat", bd=0, padx=20, pady=10, cursor="hand2",
+                      highlightthickness=0, takefocus=1)
+        say = hint or (lambda: f"Кнопка. {b.cget('text')}")
+        state = {"focus": False}
+
+        def paint(hover=False):
+            if state["focus"]:
+                b.config(bg=WHITE, fg=BLACK)        # в фокусе кнопка становится белой
+            else:
+                b.config(bg=over if hover else bg, fg=fg)
+
+        def on_focus(_):
+            state["focus"] = True
+            paint()
+            self.scroll_into_view(b)
+            self.announce(say() if callable(say) else say)
+
+        b.bind("<FocusIn>", on_focus)
+        b.bind("<FocusOut>", lambda e: (state.update(focus=False), paint()))
+        b.bind("<Enter>", lambda e: (paint(True), self.announce(say() if callable(say) else say)))
+        b.bind("<Leave>", lambda e: paint())
         b.bind("<Return>", lambda e: command())
         return b
 
-    def label(self, parent, text, size=20, bold=False, fg=YELLOW, **kw):
-        return tk.Label(parent, text=text, font=self.font(size, bold), bg=BLACK, fg=fg,
-                        justify="left", **kw)
-
-    def entry(self, parent, caption, show=None, value=""):
-        """Подпись + поле ввода. Возвращает поле."""
-        self.label(parent, caption, 20, True).pack(anchor="w", pady=(16, 4))
-        e = tk.Entry(parent, font=self.font(24), bg=GRAY, fg=YELLOW, insertbackground=YELLOW,
-                     insertwidth=4, relief="flat", width=30, show=show or "",
-                     highlightthickness=4, highlightbackground=YELLOW, highlightcolor=WHITE)
+    def entry(self, parent, caption, secret=False, value=""):
+        """Подпись + поле ввода с жёлтой рамкой (в фокусе рамка белая)."""
+        self.label(parent, caption, 17, True).pack(anchor="w", pady=(14, 6))
+        e = tk.Entry(parent, font=self.font(19), bg=FIELD, fg=WHITE, insertbackground=YELLOW,
+                     insertwidth=3, relief="flat", show="●" if secret else "",
+                     highlightthickness=3, highlightbackground=YELLOW, highlightcolor=WHITE)
         e.insert(0, value)
-        e.pack(anchor="w", ipady=8, fill="x")
-        hint = f"Поле ввода. {caption}" + (". Пароль" if show else "")
-        # В фокусе текст поля становится белым, а подпись проговаривается
-        e.bind("<FocusIn>", lambda ev: (e.config(fg=WHITE), self.scroll_into_view(e),
-                                        self.announce(hint)))
-        e.bind("<FocusOut>", lambda ev: e.config(fg=YELLOW))
+        e.pack(fill="x", ipady=9)
+        hint = f"Поле ввода. {caption}" + (". Пароль" if secret else "")
+        e.bind("<FocusIn>", lambda ev: (self.scroll_into_view(e), self.announce(hint)))
         return e
 
-    def message_area(self, parent):
-        self.msg_label = self.label(parent, "", 20, True, wraplength=900)
-        self.msg_label.pack(anchor="w", pady=16)
+    def card(self, parent, title=None, description=None, width=None):
+        """Карточка с заголовком и пояснением. Возвращает рамку для содержимого."""
+        c = Card(parent, width=width)
+        if title:
+            self.label(c.body, title, 22, True).pack(anchor="w")
+        if description:
+            d = self.label(c.body, description, 15, fg=MUTED)
+            d.pack(anchor="w", fill="x", pady=(4, 10))
+            d.bind("<Configure>", lambda e: d.config(wraplength=max(200, e.width - 10)))
+        return c
+
+    def message_line(self, parent):
+        self.msg_label = self.label(parent, "", 17, True, fg=YELLOW)
+        self.msg_label.pack(anchor="w", fill="x", pady=(12, 0))
+        self.msg_label.bind("<Configure>",
+                            lambda e: self.msg_label.config(wraplength=max(200, e.width - 10)))
+
+    def header(self, parent, title, subtitle):
+        top = tk.Frame(parent, bg=BLACK)
+        top.pack(fill="x", pady=(0, 20))
+        right = tk.Frame(top, bg=BLACK)
+        right.pack(side="right", anchor="n")
+        self.label(top, title, 32, True, fg=YELLOW).pack(anchor="w")
+        self.label(top, subtitle, 15, fg=MUTED).pack(anchor="w", pady=(4, 0))
+        return right
+
+    def add_show_password(self, parent, fields):
+        state = {"shown": False}
+
+        def toggle():
+            state["shown"] = not state["shown"]
+            for f in fields:
+                f.config(show="" if state["shown"] else "●")
+            b.config(text="◎  Скрыть пароль" if state["shown"] else "◉  Показать пароль")
+            self.announce("Пароль показан" if state["shown"] else "Пароль скрыт", force=True)
+
+        b = self.button(parent, "◉  Показать пароль", toggle, kind="secondary", size=14)
+        return b
 
     # ======================================================================
     #  ЭКРАН 1: ЗАСТАВКА
@@ -608,125 +1031,143 @@ class SlideVoiceApp:
     def show_splash(self):
         self.clear()
         self.help_text = "Заставка. Нажмите любую клавишу, чтобы продолжить."
-        box = tk.Frame(self.container, bg=BLACK)
-        box.place(relx=0.5, rely=0.5, anchor="center")
-
-        title = tk.Label(box, text="", font=self.font(96, True), bg=BLACK, fg=YELLOW)
-        title.pack()
-        subtitle = tk.Label(box, text="", font=self.font(28), bg=BLACK, fg=YELLOW)
-        subtitle.pack(pady=20)
-
-        # Буквы названия появляются по одной
-        def type_letter(i=0):
-            if not title.winfo_exists():
-                return
-            title.config(text=APP_NAME[:i])
-            if i < len(APP_NAME):
-                self.root.after(90, type_letter, i + 1)
-            else:
-                subtitle.config(text="Озвучивание презентаций")
-
-        type_letter()
+        stage = tk.Frame(self.container, bg=BLACK)
+        stage.pack(fill="both", expand=True)
+        logo = tk.Label(stage, text="", bg=BLACK, fg=YELLOW, font=(FONT, 76, "bold"))
+        logo.place(relx=0.5, rely=0.45, anchor="center")
+        sub = tk.Label(stage, text="", bg=BLACK, fg=MUTED, font=(FONT, 24))
+        sub.place(relx=0.5, rely=0.58, anchor="center")
         self.speaker.say("СлайдВойс. Озвучивание презентаций.")
+        state = {"done": False}
 
-        done = {"flag": False}
-
-        def go_next(_=None):
-            if not done["flag"]:
-                done["flag"] = True
+        def finish(_=None):
+            if not state["done"]:
+                state["done"] = True
                 self.root.unbind("<Key>")
-                self.show_auth("login")
+                self.show_auth("login", animate=True)
 
-        self.root.bind("<Key>", go_next)
-        self.root.after(3200, go_next)
+        def type_letter(i=0):
+            if state["done"] or not logo.winfo_exists():
+                return
+            logo.config(text=APP_NAME[:i])
+            if i < len(APP_NAME):
+                self.root.after(85, type_letter, i + 1)
+            else:
+                sub.config(text="Озвучивание презентаций")
+                self.root.after(1000, fly, 0)
+
+        def fly(step):
+            """Логотип уменьшается и улетает в левый верхний угол."""
+            if state["done"] or not logo.winfo_exists():
+                return
+            sub.place_forget()
+            t = ease_out(step / 18)
+            logo.config(font=(FONT, int(76 + (32 - 76) * t), "bold"))
+            w, h = stage.winfo_width(), stage.winfo_height()
+            lw, lh = logo.winfo_reqwidth(), logo.winfo_reqheight()
+            sx, sy = w / 2, h * 0.45                       # откуда (центр экрана)
+            tx, ty = 34 + lw / 2, 26 + lh / 2              # куда (левый верхний угол)
+            logo.place(x=sx + (tx - sx) * t, y=sy + (ty - sy) * t, relx=0, rely=0,
+                       anchor="center")
+            if step < 18:
+                self.root.after(16, fly, step + 1)
+            else:
+                finish()
+
+        self.root.bind("<Key>", finish)
+        type_letter()
 
     # ======================================================================
     #  ЭКРАН 2: ВХОД И РЕГИСТРАЦИЯ
     # ======================================================================
-    def show_auth(self, mode="login"):
+    def show_auth(self, mode="login", animate=False):
         self.clear()
-        page = self.scroll_area()
-        page.config(padx=40, pady=30)
+        page = self.page()
+        tk.Label(page, text=APP_NAME, bg=BLACK, fg=YELLOW,
+                 font=(FONT, 32, "bold")).pack(anchor="w")
+        card = self.card(page, width=int(620 * self.scale))
+        top_gap = 170 if animate else 30
+        card.pack(pady=(top_gap, 30))
+        body = card.body
+        register = mode == "register"
 
-        self.label(page, APP_NAME, 56, True).pack(anchor="w")
+        self.label(body, "Регистрация" if register else "Вход в SlideVoice", 28, True,
+                   fg=YELLOW).pack(anchor="w", pady=(0, 4))
+        self.label(body, "Заполните поля и нажмите «Создать профиль»" if register else
+                   "Введите логин и пароль", 15, fg=MUTED).pack(anchor="w")
 
-        if mode == "login":
-            self.help_text = ("Экран входа. Введите логин и пароль и нажмите Войти. "
-                              "Если у вас нет аккаунта, нажмите Регистрация. "
-                              "Переход между полями — клавиша Tab.")
-            self.label(page, "Вход", 36, True).pack(anchor="w", pady=(10, 0))
-            login = self.entry(page, "Логин")
-            pwd = self.entry(page, "Пароль", show="●")
-
-            def do_login():
-                if self.store.check(login.get(), pwd.get()):
-                    self.user = login.get().strip().lower()
-                    self.settings = self.store.users[self.user]["settings"]
-                    for k, v in DEFAULT_SETTINGS.items():   # на случай старых аккаунтов
-                        self.settings.setdefault(k, v)
-                    self.speaker.settings = self.settings
-                    name = self.store.users[self.user]["name"]
-                    self.show_main(greeting=f"Здравствуйте, {name}!")
-                else:
-                    self.message("Неверный логин или пароль. Попробуйте ещё раз.", error=True)
-                    pwd.delete(0, "end")
-                    pwd.focus_set()
-
-            pwd.bind("<Return>", lambda e: do_login())
-            login.bind("<Return>", lambda e: pwd.focus_set())
-            first = login
-            self.message_area(page)
-            row = tk.Frame(page, bg=BLACK)
-            row.pack(anchor="w", pady=10)
-            self.button(row, "Войти", do_login).pack(side="left", padx=(0, 16))
-            self.button(row, "Регистрация", lambda: self.show_auth("register")).pack(side="left")
-            self.add_show_password(page, [pwd])
-            intro = "Экран входа. Введите логин."
-        else:
+        if register:
             self.help_text = ("Экран регистрации. Заполните имя, логин, электронную почту "
-                              "и дважды введите пароль, затем нажмите Создать аккаунт.")
-            self.label(page, "Регистрация", 36, True).pack(anchor="w", pady=(10, 0))
-            name = self.entry(page, "Имя")
-            login = self.entry(page, "Логин (не короче 3 символов)")
-            email = self.entry(page, "Электронная почта")
-            pwd = self.entry(page, "Пароль (не короче 6 символов)", show="●")
-            pwd2 = self.entry(page, "Повторите пароль", show="●")
+                              "и дважды введите пароль, затем нажмите Создать профиль. "
+                              "Переход между полями — клавиша Tab.")
+            name = self.entry(body, "Имя")
+            login = self.entry(body, "Логин (не короче 3 символов)")
+            email = self.entry(body, "Электронная почта")
+            pwd = self.entry(body, "Пароль (не короче 6 символов)", secret=True)
+            pwd2 = self.entry(body, "Повторите пароль", secret=True)
+            first, fields = name, [pwd, pwd2]
 
-            def do_register():
+            def submit():
                 err = self.store.register(name.get(), login.get(), email.get(),
                                           pwd.get(), pwd2.get())
                 if err:
                     self.message(err, error=True)
                 else:
                     self.show_auth("login")
-                    self.message("Аккаунт создан. Теперь войдите.")
+                    self.message("Профиль создан. Теперь войдите.")
 
-            pwd2.bind("<Return>", lambda e: do_register())
-            first = name
-            self.message_area(page)
-            row = tk.Frame(page, bg=BLACK)
-            row.pack(anchor="w", pady=10)
-            self.button(row, "Создать аккаунт", do_register).pack(side="left", padx=(0, 16))
-            self.button(row, "Назад ко входу", lambda: self.show_auth("login")).pack(side="left")
-            self.add_show_password(page, [pwd, pwd2])
-            intro = "Экран регистрации. Введите имя."
+            pwd2.bind("<Return>", lambda e: submit())
+            main_text, switch_text = "СОЗДАТЬ ПРОФИЛЬ", "Уже есть профиль? Войти"
+            switch_to = "login"
+        else:
+            self.help_text = ("Экран входа. Введите логин и пароль и нажмите Войти. "
+                              "Если у вас нет профиля, нажмите Создать профиль. "
+                              "Переход между полями — клавиша Tab.")
+            login = self.entry(body, "Логин")
+            pwd = self.entry(body, "Пароль", secret=True)
+            first, fields = login, [pwd]
+
+            def submit():
+                if self.store.check(login.get(), pwd.get()):
+                    self.login(login.get().strip().lower())
+                else:
+                    self.message("Неверный логин или пароль. Попробуйте ещё раз.", error=True)
+                    pwd.delete(0, "end")
+                    pwd.focus_set()
+
+            login.bind("<Return>", lambda e: pwd.focus_set())
+            pwd.bind("<Return>", lambda e: submit())
+            main_text, switch_text = "ВОЙТИ", "Создать профиль"
+            switch_to = "register"
+
+        self.add_show_password(body, fields).pack(anchor="w", pady=(12, 0))
+        self.message_line(body)
+        self.button(body, main_text, submit, size=19).pack(fill="x", pady=(16, 10), ipady=4)
+        self.button(body, switch_text, lambda: self.show_auth(switch_to),
+                    kind="secondary", size=16).pack(fill="x")
 
         first.focus_set()
-        self.announce(intro + " Для справки нажмите F1.", force=True)
+        self.announce(("Регистрация. Введите имя." if register else
+                       "Вход в СлайдВойс. Введите логин.") + " Для справки нажмите F1.",
+                      force=True)
 
-    def add_show_password(self, parent, fields):
-        """Кнопка «Показать пароль» — удобно, если трудно рассмотреть точки."""
-        state = {"shown": False}
+        if animate:                               # карточка плавно выезжает снизу
+            def slide(step=0):
+                if not card.winfo_exists():
+                    return
+                gap = 170 + (30 - 170) * ease_out(step / 22)
+                card.pack_configure(pady=(int(gap), 30))
+                if step < 22:
+                    self.root.after(16, slide, step + 1)
+            slide()
 
-        def toggle():
-            state["shown"] = not state["shown"]
-            for f in fields:
-                f.config(show="" if state["shown"] else "●")
-            b.config(text="Скрыть пароль" if state["shown"] else "Показать пароль")
-            self.announce("Пароль показан" if state["shown"] else "Пароль скрыт", force=True)
-
-        b = self.button(parent, "Показать пароль", toggle, size=16)
-        b.pack(anchor="w", pady=6)
+    def login(self, user):
+        self.user = user
+        self.settings = self.store.users[user]["settings"]
+        for k, v in DEFAULT_SETTINGS.items():     # на случай старых профилей
+            self.settings.setdefault(k, v)
+        self.speaker.settings = self.settings
+        self.show_main(greeting=f"Здравствуйте, {self.store.users[user]['name']}!")
 
     # ======================================================================
     #  ЭКРАН 3: ГЛАВНЫЙ — ОЗВУЧИВАНИЕ
@@ -738,88 +1179,95 @@ class SlideVoiceApp:
                           "Page Down — следующий слайд, Page Up — предыдущий. "
                           "Ctrl S — сохранить озвучку в файл. F2 — настройки озвучки. "
                           "F3 — профиль. F1 — эта справка.")
-        page = tk.Frame(self.container, bg=BLACK, padx=30, pady=20)
-        page.pack(fill="both", expand=True)
+        page = self.page()
+        right = self.header(page, APP_NAME, "Озвучивание презентаций PowerPoint для слабовидящих")
+        name = self.store.users[self.user]["name"]
+        self.button(right, "Выйти", self.logout, kind="secondary", size=14).pack(side="right", padx=(8, 0))
+        self.button(right, f"Профиль: {name}  (F3)", self.show_profile,
+                    kind="secondary", size=14).pack(side="right", padx=8)
+        self.button(right, "Настройки  (F2)", self.show_settings, size=14).pack(side="right", padx=8)
 
-        # --- Верхняя строка: название и кнопки профиля ---
-        top = tk.Frame(page, bg=BLACK)
-        top.pack(fill="x")
-        self.label(top, APP_NAME, 40, True).pack(side="left")
-        self.button(top, "Выйти", self.logout, size=16).pack(side="right", padx=6)
-        self.button(top, "Профиль (F3)", self.show_profile, size=16).pack(side="right", padx=6)
-        self.button(top, "Настройки (F2)", self.show_settings, size=16).pack(side="right", padx=6)
+        # --- 01 Презентация ---
+        c1 = self.card(page, "01   Презентация",
+                       "Откройте файл PowerPoint (.pptx). Слева список слайдов, справа текст "
+                       "выбранного слайда. Горячая клавиша — Ctrl+O.")
+        c1.pack(fill="x", pady=(0, 18))
+        row = tk.Frame(c1.body, bg=SURFACE)
+        row.pack(fill="x", pady=(0, 12))
+        b_open = self.button(row, "Открыть презентацию", self.open_file, size=16)
+        b_open.pack(side="left")
+        self.file_label = self.label(row, "Файл не выбран", 16, fg=MUTED)
+        self.file_label.pack(side="left", padx=16)
 
-        # --- Кнопки управления ---
-        controls = tk.Frame(page, bg=BLACK)
-        controls.pack(fill="x", pady=14)
-        b_open = self.button(controls, "Открыть (Ctrl+O)", self.open_file)
-        b_open.pack(side="left", padx=(0, 10))
-        self.button(controls, "▶ Озвучить (F5)", self.play).pack(side="left", padx=10)
-        self.button(controls, "■ Стоп (Esc)", self.stop).pack(side="left", padx=10)
-        self.button(controls, "◀ Назад", lambda: self.step(-1),
-                    hint="Кнопка. Предыдущий слайд. Клавиша Page Up").pack(side="left", padx=10)
-        self.button(controls, "Вперёд ▶", lambda: self.step(1),
-                    hint="Кнопка. Следующий слайд. Клавиша Page Down").pack(side="left", padx=10)
-        self.button(controls, "Сохранить аудио (Ctrl+S)", self.save_audio).pack(side="left", padx=10)
-
-        # --- Строка состояния: крупно, что происходит ---
-        self.status_label = tk.Label(page, text="Откройте презентацию: Ctrl+O",
-                                     font=self.font(22, True), fg=BLACK, bg=YELLOW,
-                                     padx=14, pady=8, anchor="w")
-        self.status_label.pack(fill="x", pady=(0, 14))
-
-        # --- Список слайдов слева и текст слайда справа ---
-        body = tk.Frame(page, bg=BLACK)
-        body.pack(fill="both", expand=True)
-        body.columnconfigure(0, weight=1)
-        body.columnconfigure(1, weight=2)
-        body.rowconfigure(1, weight=1)
-
-        self.label(body, "Слайды", 22, True).grid(row=0, column=0, sticky="w")
-        self.label(body, "Текст слайда", 22, True).grid(row=0, column=1, sticky="w", padx=(20, 0))
-
-        self.listbox = tk.Listbox(body, font=self.font(20), bg=BLACK, fg=YELLOW,
+        cols = tk.Frame(c1.body, bg=SURFACE)
+        cols.pack(fill="x")
+        cols.columnconfigure(0, weight=1, uniform="c")
+        cols.columnconfigure(1, weight=2, uniform="c")
+        self.listbox = tk.Listbox(cols, font=self.font(17), bg=FIELD, fg=WHITE, height=9,
                                   selectbackground=YELLOW, selectforeground=BLACK,
-                                  highlightthickness=5, highlightbackground=GRAY,
+                                  highlightthickness=3, highlightbackground=DIM,
                                   highlightcolor=WHITE, relief="flat", activestyle="none",
                                   exportselection=False)
-        self.listbox.grid(row=1, column=0, sticky="nsew")
+        self.listbox.grid(row=0, column=0, sticky="nsew")
         self.listbox.bind("<<ListboxSelect>>", self.on_list_select)
         self.listbox.bind("<Return>", lambda e: self.play())
-        self.listbox.bind("<FocusIn>", lambda e: self.announce(
+        self.listbox.bind("<FocusIn>", lambda e: (self.scroll_into_view(self.listbox), self.announce(
             "Список слайдов. Стрелками выберите слайд, Enter — озвучить с него."
-            if self.slides else "Список слайдов пуст. Откройте презентацию."))
+            if self.slides else "Список слайдов пуст. Откройте презентацию.")))
 
-        self.textbox = tk.Text(body, font=self.font(22), bg=BLACK, fg=YELLOW, wrap="word",
-                               relief="flat", padx=16, pady=12, spacing2=6,
-                               highlightthickness=5, highlightbackground=GRAY,
+        self.textbox = tk.Text(cols, font=self.font(18), bg=FIELD, fg=WHITE, wrap="word",
+                               height=9, relief="flat", padx=16, pady=12, spacing2=6,
+                               highlightthickness=3, highlightbackground=DIM,
                                highlightcolor=WHITE, insertbackground=YELLOW)
-        self.textbox.grid(row=1, column=1, sticky="nsew", padx=(20, 0))
+        self.textbox.grid(row=0, column=1, sticky="nsew", padx=(16, 0))
+        self.textbox.insert("1.0", "Здесь появится текст слайда.")
         self.textbox.config(state="disabled")
         self.textbox.bind("<Tab>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
         self.textbox.bind("<FocusIn>", lambda e: self.announce(
             "Текст слайда. " + self.textbox.get("1.0", "end").strip()))
 
-        # --- Горячие клавиши ---
-        self.bind_key("<Control-o>", self.open_file)
-        self.bind_key("<Control-O>", self.open_file)
-        self.bind_key("<Control-s>", self.save_audio)
-        self.bind_key("<Control-S>", self.save_audio)
-        self.bind_key("<F5>", self.play)
-        self.bind_key("<Escape>", self.stop)
-        self.bind_key("<Next>", lambda: self.step(1))       # Page Down
-        self.bind_key("<Prior>", lambda: self.step(-1))     # Page Up
-        self.bind_key("<F2>", self.show_settings)
-        self.bind_key("<F3>", self.show_profile)
+        # --- Круглые кнопки управления ---
+        actions = tk.Frame(page, bg=BLACK)
+        actions.pack(pady=(4, 6))
+        RoundButton(actions, self, "◀\nНазад", lambda: self.step(-1), size=140, font_size=15,
+                    hint="Кнопка. Предыдущий слайд. Клавиша Page Up").pack(side="left", padx=12)
+        RoundButton(actions, self, "■\nСтоп", self.stop, size=160, font_size=16,
+                    hint="Кнопка. Остановить озвучивание. Клавиша Escape").pack(side="left", padx=12)
+        RoundButton(actions, self, "▶\nОЗВУЧИТЬ", self.play, size=240, font_size=22,
+                    hint="Кнопка. Озвучить презентацию с выбранного слайда. Клавиша F5"
+                    ).pack(side="left", padx=12)
+        RoundButton(actions, self, "⬇\nСохранить", self.save_audio, size=160, font_size=15,
+                    hint="Кнопка. Сохранить озвучку в аудиофайл. Ctrl S").pack(side="left", padx=12)
+        RoundButton(actions, self, "▶\nВперёд", lambda: self.step(1), size=140, font_size=15,
+                    hint="Кнопка. Следующий слайд. Клавиша Page Down").pack(side="left", padx=12)
 
-        if self.slides:                   # вернулись из настроек — показываем ту же презентацию
+        # --- 02 Выполнение ---
+        c2 = self.card(page, "02   Выполнение", "Здесь видно, какой слайд сейчас читается.")
+        c2.pack(fill="x", pady=(18, 18))
+        self.progress = ProgressBar(c2.body)
+        self.progress.pack(fill="x", pady=(0, 12))
+        self.status_label = self.label(c2.body, "Откройте презентацию: Ctrl+O", 19, True, fg=YELLOW)
+        self.status_label.pack(anchor="w")
+        self.message_line(c2.body)
+
+        self.label(page, "F1 — справка   ·   Ctrl+O — открыть   ·   F5 — озвучить   ·   "
+                         "Esc — стоп   ·   PgUp / PgDn — слайды   ·   Ctrl+S — сохранить",
+                   14, fg=MUTED).pack(anchor="w")
+
+        for seq, func in (("<Control-o>", self.open_file), ("<Control-O>", self.open_file),
+                          ("<Control-s>", self.save_audio), ("<Control-S>", self.save_audio),
+                          ("<F5>", self.play), ("<Escape>", self.stop),
+                          ("<Next>", lambda: self.step(1)), ("<Prior>", lambda: self.step(-1)),
+                          ("<F2>", self.show_settings), ("<F3>", self.show_profile)):
+            self.bind_key(seq, func)
+
+        if self.slides:              # вернулись из настроек — та же презентация на месте
             self.fill_slides()
             self.select_slide(self.current, speak=False)
-            self.set_status(f"Открыта презентация: {Path(self.pptx_path).name}")
 
         b_open.focus_set()
-        text = (greeting + " " if greeting else "") + "Главный экран. Для справки по клавишам нажмите F1."
-        self.announce(text, force=True)
+        self.announce((greeting + " " if greeting else "") +
+                      "Главный экран. Для справки по клавишам нажмите F1.", force=True)
 
     # ----- работа с презентацией -----
     def open_file(self):
@@ -839,7 +1287,8 @@ class SlideVoiceApp:
         self.slides, self.pptx_path, self.current = slides, path, 0
         self.fill_slides()
         self.select_slide(0, speak=False)
-        self.set_status(f"Открыта презентация: {Path(path).name}")
+        self.set_progress(0)
+        self.set_status(f"Слайдов: {len(slides)}. Нажмите «Озвучить» или F5.")
         self.announce(f"Презентация открыта. Слайдов: {len(slides)}. "
                       f"Нажмите F5, чтобы начать озвучивание.", force=True)
         self.listbox.focus_set()
@@ -847,10 +1296,12 @@ class SlideVoiceApp:
     def fill_slides(self):
         self.listbox.delete(0, "end")
         for i, s in enumerate(self.slides):
-            self.listbox.insert("end", f" {i + 1}. {s['title'] or 'Без заголовка'}")
+            self.listbox.insert("end", f"  {i + 1}.  {s['title'] or 'Без заголовка'}")
+        if self.pptx_path:
+            self.file_label.config(text=Path(self.pptx_path).name, fg=WHITE)
 
     def select_slide(self, index, speak=True):
-        if not self.slides or not getattr(self, "listbox", None) or not self.listbox.winfo_exists():
+        if not self.slides or self.listbox is None or not self.listbox.winfo_exists():
             return
         index = max(0, min(index, len(self.slides) - 1))
         self.current = index
@@ -858,7 +1309,6 @@ class SlideVoiceApp:
         self.listbox.selection_set(index)
         self.listbox.activate(index)
         self.listbox.see(index)
-
         s = self.slides[index]
         text = s["title"] + "\n\n" + s["body"]
         if s["notes"]:
@@ -895,29 +1345,27 @@ class SlideVoiceApp:
     def stop(self):
         if self.narrating:
             self.narrating = False
-            self.speaker.stop()
             self.set_status("Озвучивание остановлено")
-        else:
-            self.speaker.stop()
+        self.speaker.stop()
 
     def save_audio(self):
         if not self.slides:
             self.message("Сначала откройте презентацию.", error=True)
             return
         self.stop()
-        default = Path(self.pptx_path).stem + "_озвучка.wav"
         path = filedialog.asksaveasfilename(title="Сохранить озвучку", defaultextension=".wav",
-                                            initialfile=default,
+                                            initialfile=Path(self.pptx_path).stem + "_озвучка.wav",
                                             filetypes=[("Аудио WAV", "*.wav")])
         if not path:
             return
-        self.narrating = True        # чтобы подсказки не мешали записи
+        self.narrating = True                    # чтобы подсказки не мешали записи
+        self.set_progress(0)
         self.speaker.save(self.slides, path)
 
     def logout(self):
         self.stop()
         self.user = None
-        self.slides = []
+        self.slides, self.pptx_path = [], None
         self.settings = dict(DEFAULT_SETTINGS)
         self.speaker.settings = self.settings
         self.show_auth("login")
@@ -929,106 +1377,16 @@ class SlideVoiceApp:
         self.stop()
         self.clear()
         self.help_text = ("Настройки озвучки. Переходите между настройками клавишей Tab. "
-                          "Ползунки двигаются стрелками влево и вправо. "
-                          "Кнопка Прослушать пример озвучит фразу с новыми настройками. "
-                          "Не забудьте нажать Сохранить. Escape — назад без сохранения.")
-        page = self.scroll_area()
-        page.config(padx=40, pady=30)
-        temp = dict(self.settings)              # меняем копию, пока не нажали «Сохранить»
+                          "Ползунки двигаются стрелками влево и вправо. Кнопка Прослушать "
+                          "озвучит пример с новыми настройками. Не забудьте нажать Сохранить. "
+                          "Escape — назад без сохранения.")
+        temp = dict(self.settings)                # меняем копию, пока не нажали «Сохранить»
+        page = self.page()
+        right = self.header(page, "Настройки озвучки", "Голос, скорость, паузы и внешний вид")
 
-        self.label(page, "Настройки озвучки", 40, True).pack(anchor="w", pady=(0, 10))
-
-        def slider(caption, key, frm, to, step, unit, fmt=lambda v: f"{v:g}"):
-            self.label(page, caption, 22, True).pack(anchor="w", pady=(18, 0))
-            var = tk.DoubleVar(value=temp[key])
-            pending = {"id": None}
-
-            def changed(_):
-                temp[key] = int(var.get()) if step >= 1 else round(var.get(), 1)
-                if pending["id"]:
-                    self.root.after_cancel(pending["id"])
-                # Значение проговаривается, когда пользователь перестал двигать ползунок
-                pending["id"] = self.root.after(350, lambda: self.announce(f"{fmt(temp[key])} {unit}"))
-
-            s = tk.Scale(page, from_=frm, to=to, resolution=step, orient="horizontal",
-                         variable=var, command=changed, length=700, width=34, sliderlength=50,
-                         font=self.font(18, True), bg=BLACK, fg=YELLOW, troughcolor=GRAY,
-                         activebackground=WHITE, highlightthickness=5,
-                         highlightbackground=BLACK, highlightcolor=WHITE, bd=0,
-                         sliderrelief="flat")
-            s.config(bg=BLACK)
-            s.pack(anchor="w")
-            s.bind("<FocusIn>", lambda e: (self.scroll_into_view(s), self.announce(
-                f"Ползунок. {caption}. Сейчас {fmt(temp[key])} {unit}. Меняйте стрелками.")))
-            return s
-
-        first = slider("Скорость речи", "rate", 60, 300, 10, "")
-        slider("Громкость", "volume", 10, 100, 5, "процентов")
-        slider("Пауза между слайдами (секунды)", "slide_pause", 0, 10, 0.5, "секунды")
-        slider("Пауза между предложениями (секунды)", "sentence_pause", 0, 3, 0.1, "секунды")
-
-        # --- Выбор голоса: кнопка перебирает голоса по кругу ---
-        self.label(page, "Голос", 22, True).pack(anchor="w", pady=(18, 4))
-        voices = [("", "Голос системы по умолчанию")] + list(self.speaker.voices)
-        ids = [v[0] for v in voices]
-        idx = {"i": ids.index(temp["voice_id"]) if temp["voice_id"] in ids else 0}
-
-        def next_voice():
-            idx["i"] = (idx["i"] + 1) % len(voices)
-            temp["voice_id"] = voices[idx["i"]][0]
-            vb.config(text=voices[idx["i"]][1])
-            self.announce(f"Голос: {voices[idx['i']][1]}", force=True)
-
-        vb = self.button(page, voices[idx["i"]][1], next_voice, size=18,
-                         hint=lambda: f"Кнопка выбора голоса. Сейчас {voices[idx['i']][1]}. "
-                                      f"Нажмите, чтобы выбрать следующий.")
-        vb.pack(anchor="w")
-
-        # --- Переключатели Вкл/Выкл ---
-        def toggle(caption, key):
-            def text():
-                return f"{caption}: {'ВКЛ' if temp[key] else 'ВЫКЛ'}"
-
-            def press():
-                temp[key] = not temp[key]
-                b.config(text=text())
-                self.announce(text(), force=True)
-
-            b = self.button(page, text(), press, size=18,
-                            hint=lambda: f"Переключатель. {text()}. Нажмите, чтобы изменить.")
-            b.pack(anchor="w", pady=(14, 0))
-
-        toggle("Читать заметки докладчика", "read_notes")
-        toggle("Называть номер слайда", "read_numbers")
-        toggle("Голосовые подсказки к кнопкам", "hints")
-
-        # --- Размер шрифта ---
-        self.label(page, "Размер шрифта", 22, True).pack(anchor="w", pady=(18, 4))
-        scales = [f[0] for f in FONT_SCALES]
-        fi = {"i": scales.index(temp["font_scale"]) if temp["font_scale"] in scales else 0}
-
-        def next_font():
-            fi["i"] = (fi["i"] + 1) % len(FONT_SCALES)
-            temp["font_scale"] = FONT_SCALES[fi["i"]][0]
-            fb.config(text=FONT_SCALES[fi["i"]][1])
-            self.announce(f"Шрифт: {FONT_SCALES[fi['i']][1]}. Применится после сохранения.",
-                          force=True)
-
-        fb = self.button(page, FONT_SCALES[fi["i"]][1], next_font, size=18,
-                         hint=lambda: f"Кнопка размера шрифта. Сейчас {FONT_SCALES[fi['i']][1]}.")
-        fb.pack(anchor="w")
-
-        # --- Кнопки внизу ---
-        self.message_area(page)
-
-        def preview_wrapper():
-            # Пример озвучивается как маленький «слайд» — так слышны и скорость, и паузы
-            sample = [{"title": "Пример озвучки",
-                       "body": "Так будет звучать ваша презентация. Между предложениями есть пауза.",
-                       "notes": ""}]
-            self.speaker.settings = temp
-            self.speaker.narrate(sample, 0)
-            self.narrating = False
+        def back():
+            self.speaker.settings = self.settings
+            self.show_main()
 
         def save():
             self.settings.update(temp)
@@ -1037,16 +1395,78 @@ class SlideVoiceApp:
             self.show_main()
             self.announce("Настройки сохранены.", force=True)
 
-        def back():
-            self.speaker.settings = self.settings
-            self.show_main()
+        def preview():
+            sample = [{"title": "Пример озвучки",
+                       "body": "Так будет звучать ваша презентация. Между предложениями есть пауза.",
+                       "notes": ""}]
+            self.speaker.settings = temp
+            self.speaker.narrate(sample, 0)
+
+        self.button(right, "Назад  (Esc)", back, kind="secondary", size=14).pack(side="right")
+
+        def slider(parent, caption, key, frm, to, step, unit):
+            self.label(parent, caption, 17, True).pack(anchor="w", pady=(10, 0))
+            s = Slider(parent, self, caption, frm, to, step, temp[key], unit,
+                       lambda v: temp.__setitem__(key, v))
+            s.pack(fill="x")
+            return s
+
+        def cycle(parent, caption, options, key):
+            """Кнопка, которая перебирает варианты по кругу (голос, размер шрифта)."""
+            self.label(parent, caption, 17, True).pack(anchor="w", pady=(14, 6))
+            values = [o[0] for o in options]
+            pos = {"i": values.index(temp[key]) if temp[key] in values else 0}
+
+            def press():
+                pos["i"] = (pos["i"] + 1) % len(options)
+                temp[key] = options[pos["i"]][0]
+                b.config(text="◀ ▶   " + options[pos["i"]][1])
+                self.announce(f"{caption}: {options[pos['i']][1]}", force=True)
+
+            b = self.button(parent, "◀ ▶   " + options[pos["i"]][1], press, kind="secondary",
+                            size=16, hint=lambda: f"{caption}. Сейчас {options[pos['i']][1]}. "
+                                                  f"Нажмите, чтобы выбрать следующий вариант.")
+            b.pack(anchor="w")
+
+        def toggle(parent, caption, key):
+            def text():
+                return f"{'☑' if temp[key] else '☐'}   {caption}: {'ВКЛ' if temp[key] else 'ВЫКЛ'}"
+
+            def press():
+                temp[key] = not temp[key]
+                b.config(text=text())
+                self.announce(f"{caption}: {'включено' if temp[key] else 'выключено'}", force=True)
+
+            b = self.button(parent, text(), press, kind="secondary", size=16,
+                            hint=lambda: f"Переключатель. {caption}: "
+                                         f"{'включено' if temp[key] else 'выключено'}.")
+            b.pack(anchor="w", pady=(10, 0))
+
+        c1 = self.card(page, "01   Голос", "Скорость и громкость речи, выбор голоса.")
+        c1.pack(fill="x", pady=(0, 18))
+        first = slider(c1.body, "Скорость речи", "rate", 60, 300, 10, "")
+        slider(c1.body, "Громкость", "volume", 10, 100, 5, "%")
+        voices = [("", "Голос системы по умолчанию")] + list(self.speaker.voices)
+        cycle(c1.body, "Голос", voices, "voice_id")
+
+        c2 = self.card(page, "02   Интервалы", "Сколько молчать между слайдами и между предложениями.")
+        c2.pack(fill="x", pady=(0, 18))
+        slider(c2.body, "Пауза между слайдами", "slide_pause", 0, 10, 0.5, "с")
+        slider(c2.body, "Пауза между предложениями", "sentence_pause", 0, 3, 0.1, "с")
+
+        c3 = self.card(page, "03   Что читать и подсказки", None)
+        c3.pack(fill="x", pady=(0, 18))
+        toggle(c3.body, "Читать заметки докладчика", "read_notes")
+        toggle(c3.body, "Называть номер слайда", "read_numbers")
+        toggle(c3.body, "Голосовые подсказки к кнопкам", "hints")
+        cycle(c3.body, "Размер шрифта", FONT_SCALES, "font_scale")
 
         row = tk.Frame(page, bg=BLACK)
-        row.pack(anchor="w", pady=20)
-        self.button(row, "▶ Прослушать пример", preview_wrapper).pack(side="left", padx=(0, 14))
-        self.button(row, "Сохранить", save).pack(side="left", padx=14)
-        self.button(row, "Назад (Esc)", back).pack(side="left", padx=14)
-        self.button(row, "Сбросить", lambda: self.reset_settings(), size=16).pack(side="left", padx=14)
+        row.pack(fill="x", pady=(0, 10))
+        self.button(row, "✔  СОХРАНИТЬ", save, size=18).pack(side="left", padx=(0, 12))
+        self.button(row, "▶  Прослушать пример", preview, kind="secondary").pack(side="left", padx=12)
+        self.button(row, "Сбросить", self.reset_settings, kind="secondary").pack(side="left", padx=12)
+        self.message_line(page)
         self.bind_key("<Escape>", back)
 
         first.focus_set()
@@ -1064,34 +1484,36 @@ class SlideVoiceApp:
     def show_profile(self):
         self.stop()
         self.clear()
-        self.help_text = ("Профиль. Вверху можно изменить имя, логин и почту и нажать "
-                          "Сохранить данные. Ниже — смена пароля: введите текущий пароль "
-                          "и дважды новый, затем нажмите Сменить пароль. Escape — назад.")
-        page = self.scroll_area()
-        page.config(padx=40, pady=30)
+        self.help_text = ("Профиль. В первой карточке можно изменить имя, логин и почту "
+                          "и нажать Сохранить данные. Во второй — смена пароля: введите "
+                          "текущий пароль и дважды новый, затем нажмите Сменить пароль. "
+                          "Escape — назад.")
+        page = self.page()
         u = self.store.users[self.user]
+        right = self.header(page, "Мой профиль", "Личные данные и пароль")
+        self.button(right, "Назад  (Esc)", self.show_main, kind="secondary", size=14).pack(side="right")
 
-        self.label(page, "Профиль", 40, True).pack(anchor="w")
-        self.label(page, "Личные данные", 28, True).pack(anchor="w", pady=(16, 0))
-        name = self.entry(page, "Имя", value=u["name"])
-        login = self.entry(page, "Логин", value=self.user)
-        email = self.entry(page, "Электронная почта", value=u["email"])
+        c1 = self.card(page, "01   Личные данные", None)
+        c1.pack(fill="x", pady=(0, 18))
+        name = self.entry(c1.body, "Имя", value=u["name"])
+        login = self.entry(c1.body, "Логин", value=self.user)
+        email = self.entry(c1.body, "Электронная почта", value=u["email"])
 
         def save_data():
-            err, new_login = self.store.update_profile(self.user, name.get(), login.get(),
-                                                       email.get())
+            err, new_login = self.store.update_profile(self.user, name.get(), login.get(), email.get())
             if err:
                 self.message(err, error=True)
             else:
                 self.user = new_login
                 self.message("Данные профиля сохранены.")
 
-        self.button(page, "Сохранить данные", save_data).pack(anchor="w", pady=14)
+        self.button(c1.body, "СОХРАНИТЬ ДАННЫЕ", save_data).pack(anchor="w", pady=(16, 0))
 
-        self.label(page, "Смена пароля", 28, True).pack(anchor="w", pady=(24, 0))
-        old = self.entry(page, "Текущий пароль", show="●")
-        new = self.entry(page, "Новый пароль (не короче 6 символов)", show="●")
-        new2 = self.entry(page, "Повторите новый пароль", show="●")
+        c2 = self.card(page, "02   Смена пароля", "Пароль должен быть не короче шести символов.")
+        c2.pack(fill="x", pady=(0, 18))
+        old = self.entry(c2.body, "Текущий пароль", secret=True)
+        new = self.entry(c2.body, "Новый пароль", secret=True)
+        new2 = self.entry(c2.body, "Повторите новый пароль", secret=True)
 
         def change_pwd():
             err = self.store.change_password(self.user, old.get(), new.get(), new2.get())
@@ -1103,13 +1525,13 @@ class SlideVoiceApp:
                 self.message("Пароль изменён.")
 
         new2.bind("<Return>", lambda e: change_pwd())
-        self.button(page, "Сменить пароль", change_pwd).pack(anchor="w", pady=14)
-        self.add_show_password(page, [old, new, new2])
+        row = tk.Frame(c2.body, bg=SURFACE)
+        row.pack(fill="x", pady=(16, 0))
+        self.button(row, "СМЕНИТЬ ПАРОЛЬ", change_pwd).pack(side="left")
+        self.add_show_password(row, [old, new, new2]).pack(side="left", padx=14)
 
-        self.message_area(page)
-        self.button(page, "Назад (Esc)", self.show_main).pack(anchor="w", pady=10)
+        self.message_line(page)
         self.bind_key("<Escape>", self.show_main)
-
         name.focus_set()
         self.announce("Профиль. Для справки нажмите F1.", force=True)
 
@@ -1120,6 +1542,13 @@ class SlideVoiceApp:
 
 
 def main():
+    # Чёткий текст на мониторах с масштабом больше 100%
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            pass
     root = tk.Tk()
     SlideVoiceApp(root)
     root.mainloop()
