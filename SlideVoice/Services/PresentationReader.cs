@@ -1,3 +1,4 @@
+using System.IO;
 using DocumentFormat.OpenXml.Packaging;
 using SlideVoice.Models;
 using A = DocumentFormat.OpenXml.Drawing;
