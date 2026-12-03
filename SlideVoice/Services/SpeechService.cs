@@ -115,7 +115,8 @@ public sealed class SpeechService
             await Check("Голоса без интернета (Piper)",
                 () => _piper.SynthesizeAsync("Проверка.", PreferredPiperVoice(), 0, CancellationToken.None));
         else
-            lines.Add("Голоса без интернета (Piper): не найдены рядом с SlideVoice.exe. Распакуйте архив сборки целиком.");
+            lines.Add($"Голоса без интернета (Piper): не найдены в папке {_piper.BundledFolder}. " +
+                      "Распакуйте архив сборки целиком и запускайте SlideVoice.exe из распакованной папки.");
 
         await Check("Голоса из интернета (Microsoft)", async () =>
         {
@@ -124,7 +125,9 @@ public sealed class SpeechService
         });
         await Check("Голос Windows", () => _windows.SynthesizeAsync("Проверка.", null, 0, CancellationToken.None));
         _offlineUntil = DateTime.MinValue;   // после проверки снова пробуем выбранный голос
-        return string.Join(" ", lines);
+        var report = string.Join(" ", lines);
+        Log.Info("Проверка голосов: " + report);
+        return report;
     }
 
     public async Task<AudioClip> SynthesizeAsync(string text, NarrationSettings settings, CancellationToken ct)

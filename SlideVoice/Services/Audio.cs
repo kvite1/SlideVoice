@@ -50,6 +50,14 @@ public sealed class AudioClip
         return new AudioClip(Decode(reader.ToSampleProvider()));
     }
 
+    /// <summary>16-битный PCM моно с любой частотой (так отдаёт звук Piper) — приводится к 24 кГц.</summary>
+    public static AudioClip FromPcm16(byte[] pcm, int sampleRate)
+    {
+        if (sampleRate == SampleRate) return FromPcm16(pcm);
+        var source = new RawSourceWaveStream(new MemoryStream(pcm), new WaveFormat(sampleRate, 16, 1));
+        return new AudioClip(Decode(source.ToSampleProvider()));
+    }
+
     /// <summary>16-битный PCM моно 24 кГц (так пишет синтезатор Windows).</summary>
     public static AudioClip FromPcm16(byte[] pcm)
     {
