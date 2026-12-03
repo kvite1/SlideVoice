@@ -36,6 +36,15 @@ public sealed record SlideContent(
         new(number, title, paragraphs, Array.Empty<string>(), Array.Empty<SlideVisual>(), notes, false);
 }
 
+/// <summary>Правило словаря произношения: как читать слово.</summary>
+public sealed class PronunciationRule
+{
+    public string Word { get; set; } = "";
+    public string SayAs { get; set; } = "";
+
+    public override string ToString() => $"{Word} — читать как «{SayAs}»";
+}
+
 /// <summary>Настройки озвучивания и интерфейса конкретного пользователя.</summary>
 public sealed class NarrationSettings
 {
@@ -97,8 +106,14 @@ public sealed class NarrationSettings
     /// <summary>Скорость подсказок, от −10 до +10.</summary>
     public int HintRate { get; set; } = 1;
 
-    /// <summary>Озвучивать элемент при наведении мыши (а не только при переходе клавишей Tab).</summary>
+    /// <summary>Называть кнопку при наведении мыши.</summary>
     public bool HintOnHover { get; set; } = true;
+
+    /// <summary>Называть элемент при переходе клавишей Tab и стрелками.</summary>
+    public bool HintOnFocus { get; set; } = true;
+
+    /// <summary>Сообщать о действиях программы: «Презентация открыта», «Настройки сохранены», ошибки.</summary>
+    public bool HintMessages { get; set; } = true;
 
     /// <summary>Добавлять назначение элемента («открывает настройки голоса…»), а не только название.</summary>
     public bool HintExplainPurpose { get; set; } = true;
@@ -112,7 +127,17 @@ public sealed class NarrationSettings
     /// <summary>Профиль переведён на версию 2.3: голос без интернета, подсказки выключены (служебное поле).</summary>
     public bool MigratedToV23 { get; set; }
 
-    public NarrationSettings Clone() => (NarrationSettings)MemberwiseClone();
+    /// <summary>Словарь произношения: слова, которые голос читает неправильно.</summary>
+    public List<PronunciationRule> Pronunciations { get; set; } = new();
+
+    public NarrationSettings Clone()
+    {
+        var copy = (NarrationSettings)MemberwiseClone();
+        copy.Pronunciations = (Pronunciations ?? new List<PronunciationRule>())
+            .Select(r => new PronunciationRule { Word = r.Word, SayAs = r.SayAs })
+            .ToList();
+        return copy;
+    }
 
     /// <summary>Настройки для синтеза подсказок: свой голос, скорость и громкость.</summary>
     public NarrationSettings ForHints()

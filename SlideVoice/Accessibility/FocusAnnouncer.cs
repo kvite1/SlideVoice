@@ -53,6 +53,7 @@ public static class FocusAnnouncer
         if (!ReferenceEquals(sender, e.NewFocus) || sender is not DependencyObject element) return;
         // Фокус пришёл от щелчка мышью по тому же элементу — он уже озвучен при наведении
         if (ReferenceEquals(element, _lastHovered) && Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (_announcer is { OnFocus: false }) return;
         Speak(element);
     }
 

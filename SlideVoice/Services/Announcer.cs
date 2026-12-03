@@ -25,6 +25,12 @@ public sealed class Announcer : IDisposable
     /// <summary>Озвучивать элементы при наведении мыши.</summary>
     public bool OnHover { get; private set; } = true;
 
+    /// <summary>Озвучивать элементы при переходе клавишей Tab.</summary>
+    public bool OnFocus { get; private set; } = true;
+
+    /// <summary>Сообщать о действиях программы (открыт файл, сохранено, ошибки).</summary>
+    public bool Messages { get; private set; } = true;
+
     /// <summary>Добавлять к названию элемента его назначение.</summary>
     public bool ExplainPurpose { get; private set; } = true;
 
@@ -46,21 +52,25 @@ public sealed class Announcer : IDisposable
     {
         Settings = settings.ForHints();
         OnHover = settings.HintOnHover;
+        OnFocus = settings.HintOnFocus;
+        Messages = settings.HintMessages;
         ExplainPurpose = settings.HintExplainPurpose;
         Enabled = settings.VoiceHints;
         if (!Enabled) Stop();   // выключили — замолкаем сразу, даже посреди фразы
     }
 
     /// <summary>Важное сообщение (результат, ошибка, смена экрана). Подсказки его не перебивают.</summary>
-    public void Say(string text) => Speak(text, Settings, important: true, force: false);
+    public void Say(string text)
+    {
+        if (Messages) Speak(text, Settings, important: true, force: false);
+    }
 
     /// <summary>Справка по F1 — звучит, даже если подсказки выключены.</summary>
     public void SayAlways(string text) => Speak(text, Settings, important: true, force: true);
 
     /// <summary>Пример звучания подсказок с ещё не сохранёнными настройками.</summary>
     public void Demo(NarrationSettings hintSettings) =>
-        Speak("Так звучат подсказки. Например: Настройки — открывает настройки голоса и интерфейса.",
-              hintSettings, important: true, force: true);
+        Speak("Настройки. Открывает настройки голоса и интерфейса.", hintSettings, important: true, force: true);
 
     /// <summary>Название элемента при фокусе или наведении.</summary>
     public void Hint(string text)

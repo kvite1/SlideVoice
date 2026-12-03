@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
@@ -8,46 +10,72 @@ namespace SlideVoice.Services;
 
 /// <summary>
 /// Нейросетевой синтез речи Piper, работающий прямо на компьютере — без интернета.
-/// Программа и голоса лежат в папке «piper» рядом с SlideVoice.exe (их скачивает сборка на GitHub).
 ///
-/// Piper не понимает пути с русскими буквами (например, C:\Users\Никита\…), поэтому при
-/// необходимости папка копируется в C:\ProgramData\SlideVoice\piper, а звук забирается
-/// напрямую из потока вывода, без временных файлов.
+/// Piper и голоса упакованы внутрь SlideVoice.exe (ресурс piper.zip). При первом
+/// использовании они распаковываются в C:\ProgramData\SlideVoice\piper — в путь
+/// только из латинских букв, потому что Piper не понимает пути с кириллицей.
+/// Повторно распаковка выполняется, только если вышла новая версия программы.
+/// Звук забирается напрямую из потока вывода Piper, без временных файлов.
 /// </summary>
 public sealed class PiperVoiceEngine
 {
+    private const string ResourceName = "piper.zip";
+    private const string MarkerFile = "slidevoice-version.txt";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
-    private readonly string _bundled = Path.Combine(AppContext.BaseDirectory, "piper");
+
+    private readonly Assembly _assembly = typeof(PiperVoiceEngine).Assembly;
+    private readonly string _besideExe = Path.Combine(AppContext.BaseDirectory, "piper");
     private readonly SemaphoreSlim _gate = new(2, 2);
-    private readonly object _prepareLock = new();
+    private readonly SemaphoreSlim _prepare = new(1, 1);
     private readonly Dictionary<string, int> _sampleRates = new();
+    private IReadOnlyList<string>? _voices;
     private string? _workFolder;
 
-    public bool IsAvailable => File.Exists(Path.Combine(_bundled, "piper.exe")) && InstalledVoices().Count > 0;
+    private bool HasEmbedded => _assembly.GetManifestResourceInfo(ResourceName) is not null;
+    private bool HasBesideExe => File.Exists(Path.Combine(_besideExe, "piper.exe"));
 
-    /// <summary>Где искали Piper — для понятного сообщения об ошибке.</summary>
-    public string BundledFolder => _bundled;
+    public bool IsAvailable => (HasEmbedded || HasBesideExe) && InstalledVoices().Count > 0;
 
-    /// <summary>Имена установленных голосов, например ru_RU-irina-medium.</summary>
+    /// <summary>Описание, откуда берутся голоса, — для отчёта «Проверить голоса».</summary>
+    public string Location => _workFolder ?? (HasEmbedded ? "внутри SlideVoice.exe" : _besideExe);
+
+    /// <summary>Имена голосов, например ru_RU-irina-medium (читаются без распаковки).</summary>
     public IReadOnlyList<string> InstalledVoices()
     {
-        var folder = Path.Combine(_bundled, "voices");
-        if (!Directory.Exists(folder)) return Array.Empty<string>();
-        return Directory.GetFiles(folder, "*.onnx")
-            .Where(f => File.Exists(f + ".json"))
-            .Select(f => Path.GetFileNameWithoutExtension(f) ?? "")
-            .Where(n => n.Length > 0)
-            .OrderBy(n => n)
-            .ToList();
+        if (_voices is not null) return _voices;
+        var names = new List<string>();
+        try
+        {
+            if (HasEmbedded)
+            {
+                using var stream = _assembly.GetManifestResourceStream(ResourceName)!;
+                using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                names.AddRange(zip.Entries
+                    .Where(e => e.FullName.Replace('\\', '/').StartsWith("voices/", StringComparison.OrdinalIgnoreCase)
+                                && e.Name.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
+                    .Select(e => Path.GetFileNameWithoutExtension(e.Name)));
+            }
+            else if (Directory.Exists(Path.Combine(_besideExe, "voices")))
+            {
+                names.AddRange(Directory.GetFiles(Path.Combine(_besideExe, "voices"), "*.onnx")
+                    .Select(f => Path.GetFileNameWithoutExtension(f) ?? ""));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Список голосов Piper", ex);
+        }
+        _voices = names.Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList();
+        return _voices;
     }
 
     /// <param name="rate">Скорость от −10 до +10.</param>
     public async Task<AudioClip> SynthesizeAsync(string text, string voice, int rate, CancellationToken ct)
     {
-        var folder = PrepareFolder();
+        var folder = await PrepareFolderAsync();
         var exe = Path.Combine(folder, "piper.exe");
         var model = Path.Combine(folder, "voices", voice + ".onnx");
-        if (!File.Exists(exe)) throw new FileNotFoundException($"Не найдена программа Piper в папке {_bundled}.", exe);
+        if (!File.Exists(exe)) throw new FileNotFoundException($"Не найдена программа Piper ({folder}).", exe);
         if (!File.Exists(model)) throw new FileNotFoundException($"Не найден голос {voice}.", model);
 
         // length_scale: больше — медленнее. Скорость +10 → 0.6, −10 → 1.4
@@ -89,8 +117,8 @@ public sealed class PiperVoiceEngine
             if (process.ExitCode != 0 || pcm.Length == 0)
             {
                 var details = (await errors).Trim();
-                if (process.ExitCode == -1073741515)   // 0xC0000135: не найдена DLL
-                    details = "не хватает системных библиотек Visual C++. " + details;
+                if (process.ExitCode == -1073741515)   // 0xC0000135: не найдена системная библиотека
+                    details = "не хватает библиотек Visual C++. " + details;
                 throw new IOException($"Piper не смог синтезировать речь (код {process.ExitCode}): {details}");
             }
 
@@ -104,43 +132,72 @@ public sealed class PiperVoiceEngine
         }
     }
 
-    /// <summary>
-    /// Папка, из которой запускается Piper. Если в пути есть не-латинские символы,
-    /// Piper копируется в C:\ProgramData\SlideVoice\piper (один раз).
-    /// </summary>
-    private string PrepareFolder()
+    // ----- подготовка папки ----------------------------------------------
+
+    private async Task<string> PrepareFolderAsync()
     {
         if (_workFolder is not null) return _workFolder;
-        lock (_prepareLock)
+        await _prepare.WaitAsync();
+        try
         {
-            if (_workFolder is not null) return _workFolder;
-            if (_bundled.All(c => c < 128))
-            {
-                _workFolder = _bundled;
-                return _workFolder;
-            }
-
-            var target = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SlideVoice", "piper");
-            if (!target.All(c => c < 128))
-                target = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\", "SlideVoice", "piper");
-
-            CopyIfChanged(_bundled, target);
-            Log.Info($"Piper скопирован в {target}, потому что путь {_bundled} содержит не-латинские символы.");
-            _workFolder = target;
+            // Распаковка ~150 МБ — в фоне, чтобы окно не замирало
+            _workFolder ??= await Task.Run(PrepareFolder);
             return _workFolder;
         }
+        finally
+        {
+            _prepare.Release();
+        }
+    }
+
+    private string PrepareFolder()
+    {
+        var target = SafeFolder();
+        if (HasEmbedded)
+        {
+            var version = $"{_assembly.GetName().Version}-{ResourceLength()}";
+            var marker = Path.Combine(target, MarkerFile);
+            if (!File.Exists(marker) || File.ReadAllText(marker) != version)
+            {
+                Log.Info($"Распаковка голосов Piper в {target}");
+                Directory.CreateDirectory(target);
+                using var stream = _assembly.GetManifestResourceStream(ResourceName)!;
+                using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                zip.ExtractToDirectory(target, overwriteFiles: true);
+                File.WriteAllText(marker, version);
+            }
+            return target;
+        }
+
+        // Старый вариант сборки: папка piper рядом с программой
+        if (_besideExe.All(c => c < 128)) return _besideExe;
+        CopyIfChanged(_besideExe, target);
+        return target;
+    }
+
+    /// <summary>Папка только из латинских букв: C:\ProgramData\SlideVoice\piper (или C:\SlideVoice\piper).</summary>
+    private static string SafeFolder()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SlideVoice", "piper");
+        return folder.All(c => c < 128)
+            ? folder
+            : Path.Combine(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\", "SlideVoice", "piper");
+    }
+
+    private long ResourceLength()
+    {
+        using var stream = _assembly.GetManifestResourceStream(ResourceName);
+        return stream?.Length ?? 0;
     }
 
     private static void CopyIfChanged(string source, string target)
     {
         foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
-            var relative = Path.GetRelativePath(source, file);
-            var destination = Path.Combine(target, relative);
-            var sourceInfo = new FileInfo(file);
+            var destination = Path.Combine(target, Path.GetRelativePath(source, file));
             var targetInfo = new FileInfo(destination);
-            if (targetInfo.Exists && targetInfo.Length == sourceInfo.Length) continue;
+            if (targetInfo.Exists && targetInfo.Length == new FileInfo(file).Length) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination, overwrite: true);
         }

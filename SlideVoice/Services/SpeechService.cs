@@ -112,11 +112,11 @@ public sealed class SpeechService
         }
 
         if (_piper.IsAvailable)
-            await Check("Голоса без интернета (Piper)",
+            await Check($"Голоса без интернета (Piper, {_piper.Location})",
                 () => _piper.SynthesizeAsync("Проверка.", PreferredPiperVoice(), 0, CancellationToken.None));
         else
-            lines.Add($"Голоса без интернета (Piper): не найдены в папке {_piper.BundledFolder}. " +
-                      "Распакуйте архив сборки целиком и запускайте SlideVoice.exe из распакованной папки.");
+            lines.Add("Голоса без интернета (Piper): не встроены в эту сборку программы. " +
+                      "Проверьте на GitHub, что шаг «Голоса без интернета (Piper)» завершился зелёной галочкой.");
 
         await Check("Голоса из интернета (Microsoft)", async () =>
         {
@@ -133,6 +133,9 @@ public sealed class SpeechService
     public async Task<AudioClip> SynthesizeAsync(string text, NarrationSettings settings, CancellationToken ct)
     {
         var voiceId = string.IsNullOrEmpty(settings.VoiceId) ? DefaultVoiceId : settings.VoiceId;
+        // Сокращения, символы, английские слова и словарь пользователя → как это произносить
+        text = TextNormalizer.Normalize(text, settings.Pronunciations);
+        if (string.IsNullOrWhiteSpace(text)) return new AudioClip(Array.Empty<float>());
         var key = $"{voiceId}|{settings.Rate}|{settings.Pitch}|{text}";
         if (text.Length <= CacheableLength && TryGetCached(key) is { } cached) return cached;
 

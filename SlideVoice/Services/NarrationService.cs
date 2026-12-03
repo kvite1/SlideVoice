@@ -70,6 +70,14 @@ public sealed class NarrationService : IDisposable
         await NarrateAsync(new[] { sample }, 0, 0, preview, null, ct);
     }
 
+    /// <summary>Произносит произвольную фразу голосом чтения (проверка словаря произношения).</summary>
+    public Task SayAsync(string text, NarrationSettings settings, CancellationToken ct)
+    {
+        var once = settings.Clone();
+        once.ReadSlideNumbers = false;
+        return NarrateAsync(new[] { SlideContent.TextOnly(1, text, Array.Empty<string>()) }, 0, 0, once, null, ct);
+    }
+
     public void Stop() => _player.Stop();
 
     /// <summary>

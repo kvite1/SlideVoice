@@ -66,8 +66,8 @@ SlideVoice/
 
 ## Сборка
 
-GitHub Actions собирает программу при каждом изменении (`.github/workflows/build.yml`) и кладёт рядом с `SlideVoice.exe`
-папку `piper` с голосами без интернета. Архив сборки нужно распаковывать целиком.
+GitHub Actions собирает программу при каждом изменении (`.github/workflows/build.yml`) в **один файл** `SlideVoice.exe`.
+Голоса без интернета (Piper) упакованы внутрь него и при первом запуске распаковываются в `C:\ProgramData\SlideVoice\piper`.
 Чтобы собрать локально, нужен .NET 8 SDK:
 
 ```

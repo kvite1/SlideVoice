@@ -30,4 +30,10 @@
     <Resource Include="Assets\SlideVoice.ico" />
   </ItemGroup>
 
+  <!-- Голоса без интернета (Piper) упаковываются прямо внутрь SlideVoice.exe.
+       Архив piper.zip готовит сборка на GitHub; если его нет, программа соберётся без них. -->
+  <ItemGroup Condition="Exists('piper.zip')">
+    <EmbeddedResource Include="piper.zip" LogicalName="piper.zip" />
+  </ItemGroup>
+
 </Project>

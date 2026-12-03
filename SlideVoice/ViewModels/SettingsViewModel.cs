@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SlideVoice.Models;
@@ -58,7 +59,17 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private double _hintVolume;
     [ObservableProperty] private double _hintRate;
     [ObservableProperty] private bool _hintOnHover;
+    [ObservableProperty] private bool _hintOnFocus;
+    [ObservableProperty] private bool _hintMessages;
     [ObservableProperty] private bool _hintExplainPurpose;
+
+    // Словарь произношения
+    public ObservableCollection<PronunciationRule> Pronunciations { get; } = new();
+    [ObservableProperty] private PronunciationRule? _selectedRule;
+    [ObservableProperty] private string _newWord = "";
+    [ObservableProperty] private string _newSayAs = "";
+
+    private CancellationTokenSource? _sampleCts;
 
     // Интерфейс
     [ObservableProperty] private ScaleOption? _selectedScale;
@@ -80,12 +91,79 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (!_loading && value != Shell.HintsEnabled) Shell.SetHintsEnabled(value);
     }
 
-    // Настройки подсказок тоже применяются сразу — их удобно подбирать на слух
-    partial void OnHintVolumeChanged(double value) => ApplyHints();
-    partial void OnHintRateChanged(double value) => ApplyHints();
-    partial void OnSelectedHintVoiceChanged(VoiceOption? value) => ApplyHints();
+    // Настройки озвучивания действий применяются сразу. Голос, громкость и скорость
+    // после изменения сразу звучат примером — разницу слышно, даже если подсказки выключены.
+    partial void OnHintVolumeChanged(double value) { ApplyHints(); PlaySampleSoon(); }
+    partial void OnHintRateChanged(double value) { ApplyHints(); PlaySampleSoon(); }
+    partial void OnSelectedHintVoiceChanged(VoiceOption? value) { ApplyHints(); PlaySampleSoon(); }
     partial void OnHintOnHoverChanged(bool value) => ApplyHints();
+    partial void OnHintOnFocusChanged(bool value) => ApplyHints();
+    partial void OnHintMessagesChanged(bool value) => ApplyHints();
     partial void OnHintExplainPurposeChanged(bool value) => ApplyHints();
+
+    /// <summary>Пример звучит через полсекунды после того, как перестали двигать ползунок.</summary>
+    private async void PlaySampleSoon()
+    {
+        if (_loading) return;
+        _sampleCts?.Cancel();
+        var cts = _sampleCts = new CancellationTokenSource();
+        try { await Task.Delay(500, cts.Token); }
+        catch (OperationCanceledException) { return; }
+        Shell.Announcer.Demo(ToSettings().ForHints());
+    }
+
+    // ----- словарь произношения ------------------------------------------
+
+    [RelayCommand]
+    private void AddRule()
+    {
+        var word = NewWord.Trim();
+        var sayAs = NewSayAs.Trim();
+        if (word.Length == 0 || sayAs.Length == 0)
+        {
+            Notify("Введите слово и то, как его произносить.", error: true);
+            return;
+        }
+        var existing = Pronunciations.FirstOrDefault(r => string.Equals(r.Word, word, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) Pronunciations.Remove(existing);
+        var rule = new PronunciationRule { Word = word, SayAs = sayAs };
+        Pronunciations.Add(rule);
+        SelectedRule = rule;
+        NewWord = NewSayAs = "";
+        Notify($"Добавлено: {word} будет читаться как {sayAs}. Нажмите «Сохранить», чтобы правило действовало при чтении.");
+    }
+
+    [RelayCommand]
+    private void RemoveRule()
+    {
+        if (SelectedRule is not { } rule)
+        {
+            Notify("Выберите правило в списке.", error: true);
+            return;
+        }
+        Pronunciations.Remove(rule);
+        Notify($"Правило для слова {rule.Word} удалено.");
+    }
+
+    /// <summary>Прослушать: новое слово (если введено) или выбранное правило.</summary>
+    [RelayCommand]
+    private async Task TestRuleAsync()
+    {
+        var settings = ToSettings();
+        var text = NewWord.Trim().Length > 0 ? NewWord.Trim() : SelectedRule?.Word ?? "";
+        if (NewWord.Trim().Length > 0 && NewSayAs.Trim().Length > 0)
+            settings.Pronunciations.Add(new PronunciationRule { Word = NewWord.Trim(), SayAs = NewSayAs.Trim() });
+        if (text.Length == 0)
+        {
+            Notify("Введите слово или выберите правило в списке.", error: true);
+            return;
+        }
+        StopPreview();
+        var cts = _previewCts = new CancellationTokenSource();
+        try { await Shell.Narration.SayAsync(text, settings, cts.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Notify($"Ошибка синтезатора речи: {ex.Message}", error: true); }
+    }
 
     private void ApplyHints()
     {
@@ -96,6 +174,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             s.HintRate = (int)Math.Round(HintRate);
             s.HintVoiceId = SelectedHintVoice?.Id ?? NarrationSettings.SameAsNarration;
             s.HintOnHover = HintOnHover;
+            s.HintOnFocus = HintOnFocus;
+            s.HintMessages = HintMessages;
             s.HintExplainPurpose = HintExplainPurpose;
         });
     }
@@ -189,7 +269,13 @@ public sealed partial class SettingsViewModel : PageViewModel
         HintVolume = s.HintVolume;
         HintRate = s.HintRate;
         HintOnHover = s.HintOnHover;
+        HintOnFocus = s.HintOnFocus;
+        HintMessages = s.HintMessages;
         HintExplainPurpose = s.HintExplainPurpose;
+
+        Pronunciations.Clear();
+        foreach (var rule in s.Pronunciations ?? new List<PronunciationRule>())
+            Pronunciations.Add(new PronunciationRule { Word = rule.Word, SayAs = rule.SayAs });
 
         SelectedScale = Scales.OrderBy(o => Math.Abs(o.Value - s.UiScale)).First();
         _loading = false;
@@ -216,9 +302,13 @@ public sealed partial class SettingsViewModel : PageViewModel
         HintVolume = (int)Math.Round(HintVolume),
         HintRate = (int)Math.Round(HintRate),
         HintOnHover = HintOnHover,
+        HintOnFocus = HintOnFocus,
+        HintMessages = HintMessages,
         HintExplainPurpose = HintExplainPurpose,
+        Pronunciations = Pronunciations.Select(r => new PronunciationRule { Word = r.Word, SayAs = r.SayAs }).ToList(),
 
         UiScale = SelectedScale?.Value ?? 1.0,
         MigratedToV22 = true,
+        MigratedToV23 = true,
     };
 }

@@ -110,7 +110,7 @@ public sealed partial class AccountService
         {
             if (File.Exists(_devicePath))
             {
-                var settings = JsonSerializer.Deserialize<NarrationSettings>(File.ReadAllText(_devicePath), JsonOptions) ?? new();
+                var settings = JsonSerializer.Deserialize<NarrationSettings>(File.ReadAllText(_devicePath), JsonOptions) ?? Fresh();
                 MigrateToV23(settings);
                 return settings;
             }
@@ -119,8 +119,11 @@ public sealed partial class AccountService
         {
             Log.Error("Настройки устройства", ex);
         }
-        return new NarrationSettings();
+        return Fresh();
     }
+
+    /// <summary>Новые настройки уже соответствуют текущей версии — переводить их не нужно.</summary>
+    private static NarrationSettings Fresh() => new() { MigratedToV22 = true, MigratedToV23 = true };
 
     public void SaveDeviceSettings(NarrationSettings settings)
     {

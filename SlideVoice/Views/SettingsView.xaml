@@ -73,50 +73,98 @@
                 </StackPanel>
             </Border>
 
-            <!-- 02 Голосовые подсказки -->
+            <!-- 02 Озвучивание действий -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="02   Голосовые подсказки" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="02   Озвучивание действий" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Style="{StaticResource Text.CardHint}"
-                               Text="Озвучивание кнопок и действий. По умолчанию выключено: включается кнопкой «Подсказки» в верхней панели или клавишей F4. Все настройки здесь применяются сразу. Клавиша Ctrl обрывает текущую фразу."/>
+                               Text="Голос, который называет кнопки и сообщает о действиях программы. Всё в этой карточке применяется сразу; при изменении голоса, громкости или скорости сразу звучит пример."/>
 
-                    <CheckBox Content="Голосовые подсказки" IsChecked="{Binding VoiceHints}" Margin="0,0,0,0"
-                              AutomationProperties.Name="Голосовые подсказки"
-                              AutomationProperties.HelpText="Озвучивание кнопок и действий. Действует сразу"/>
+                    <!-- Главный переключатель -->
+                    <CheckBox Content="Озвучивать действия и кнопки (F4)" IsChecked="{Binding VoiceHints}" FontSize="20"
+                              AutomationProperties.Name="Озвучивать действия и кнопки"
+                              AutomationProperties.HelpText="Главный переключатель. То же, что кнопка Подсказки в верхней панели и клавиша F4"/>
 
-                    <TextBlock Text="Голос подсказок" Style="{StaticResource Text.Label}"/>
+                    <TextBlock Text="Что озвучивать" Style="{StaticResource Text.Label}" Margin="0,20,0,0"/>
+                    <CheckBox Content="Названия кнопок при наведении мыши" IsChecked="{Binding HintOnHover}"
+                              AutomationProperties.Name="Называть кнопки при наведении мыши"/>
+                    <CheckBox Content="Элементы при переходе клавишей Tab" IsChecked="{Binding HintOnFocus}"
+                              AutomationProperties.Name="Называть элементы при переходе клавишей Tab"/>
+                    <CheckBox Content="Сообщения программы: «Презентация открыта», «Сохранено», ошибки" IsChecked="{Binding HintMessages}"
+                              AutomationProperties.Name="Сообщения программы"
+                              AutomationProperties.HelpText="Говорит о результате действий: открытие файла, сохранение, ошибки"/>
+                    <CheckBox Content="Объяснять, что делает кнопка" IsChecked="{Binding HintExplainPurpose}"
+                              AutomationProperties.Name="Объяснять, что делает кнопка"
+                              AutomationProperties.HelpText="Например: Настройки. Открывает настройки голоса. Если выключено — только название"/>
+
+                    <TextBlock Text="Голос" Style="{StaticResource Text.Label}" Margin="0,20,0,6"/>
                     <ComboBox ItemsSource="{Binding HintVoices}" SelectedItem="{Binding SelectedHintVoice}"
-                              DisplayMemberPath="Title" AutomationProperties.Name="Голос подсказок"
-                              AutomationProperties.HelpText="Можно выбрать голос, отличный от голоса чтения"/>
+                              DisplayMemberPath="Title" AutomationProperties.Name="Голос озвучивания действий"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding HintVolume, StringFormat='{}{0:0} %'}"/>
-                        <TextBlock Text="Громкость подсказок" Style="{StaticResource Text.Label}"/>
+                        <TextBlock Text="Громкость" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="0" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Tag="процентов"
-                            Value="{Binding HintVolume}" AutomationProperties.Name="Громкость подсказок"
-                            AutomationProperties.HelpText="Ноль — подсказки без звука"/>
+                            Value="{Binding HintVolume}" AutomationProperties.Name="Громкость озвучивания действий"
+                            AutomationProperties.HelpText="Отдельно от громкости чтения презентации"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding HintRate, StringFormat='{}{0:+0;−0;0}'}"/>
-                        <TextBlock Text="Скорость подсказок" Style="{StaticResource Text.Label}"/>
+                        <TextBlock Text="Скорость" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
-                            Value="{Binding HintRate}" AutomationProperties.Name="Скорость подсказок"
+                            Value="{Binding HintRate}" AutomationProperties.Name="Скорость озвучивания действий"
                             AutomationProperties.HelpText="Минус — медленнее, плюс — быстрее"/>
 
-                    <CheckBox Content="Озвучивать кнопки при наведении мыши" IsChecked="{Binding HintOnHover}"
-                              AutomationProperties.Name="Озвучивать кнопки при наведении мыши"
-                              AutomationProperties.HelpText="Если выключено, подсказки звучат только при переходе клавишей Tab"/>
-                    <CheckBox Content="Объяснять, что делает кнопка" IsChecked="{Binding HintExplainPurpose}"
-                              AutomationProperties.Name="Объяснять, что делает кнопка"
-                              AutomationProperties.HelpText="Если выключено, звучит только название"/>
+                    <Button Content="Прослушать пример" Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left"
+                            c:ButtonIcon.Glyph="&#xE767;" Margin="0,18,0,0" Command="{Binding PreviewHintsCommand}"
+                            AutomationProperties.Name="Прослушать пример"
+                            AutomationProperties.HelpText="Произносит пример с выбранными голосом, громкостью и скоростью"/>
+                </StackPanel>
+            </Border>
 
-                    <Button Content="Прослушать подсказку" Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left"
-                            c:ButtonIcon.Glyph="&#xE767;"
-                            Margin="0,18,0,0" Command="{Binding PreviewHintsCommand}"
-                            AutomationProperties.Name="Прослушать подсказку"
-                            AutomationProperties.HelpText="Произносит пример подсказки с выбранными голосом, громкостью и скоростью"/>
+            <!-- Словарь произношения -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Словарь произношения" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Style="{StaticResource Text.CardHint}"
+                               Text="Если голос неправильно читает слово, впишите его и то, как оно звучит. Например: «Excel» → «эксель», «замок» → «зам ок». Сокращения (т.е., руб.), символы (%, №) и частые английские слова программа уже читает правильно."/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Слово в презентации" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
+                            <TextBox Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Слово в презентации"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Как произносить" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
+                            <TextBox Text="{Binding NewSayAs, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Как произносить"
+                                     AutomationProperties.HelpText="Напишите слово так, как оно звучит"/>
+                        </StackPanel>
+                    </Grid>
+                    <WrapPanel Margin="0,14,0,0">
+                        <Button Content="Добавить" Style="{StaticResource Button.Primary}" Margin="0,0,12,0"
+                                c:ButtonIcon.Glyph="&#xE710;" Command="{Binding AddRuleCommand}"
+                                AutomationProperties.Name="Добавить правило"
+                                AutomationProperties.HelpText="Добавляет слово и его произношение в словарь"/>
+                        <Button Content="Прослушать" Style="{StaticResource Button.Secondary}" Margin="0,0,12,0"
+                                c:ButtonIcon.Glyph="&#xE767;" Command="{Binding TestRuleCommand}"
+                                AutomationProperties.Name="Прослушать слово"
+                                AutomationProperties.HelpText="Произносит введённое слово или выбранное правило голосом чтения"/>
+                        <Button Content="Удалить" Style="{StaticResource Button.Secondary}"
+                                c:ButtonIcon.Glyph="&#xE74D;" Command="{Binding RemoveRuleCommand}"
+                                AutomationProperties.Name="Удалить правило"
+                                AutomationProperties.HelpText="Удаляет выбранное в списке правило"/>
+                    </WrapPanel>
+                    <ListBox ItemsSource="{Binding Pronunciations}" SelectedItem="{Binding SelectedRule}"
+                             MaxHeight="220" Margin="0,14,0,0" AutomationProperties.Name="Словарь произношения"
+                             AutomationProperties.HelpText="Стрелками выберите правило"/>
                 </StackPanel>
             </Border>
 
