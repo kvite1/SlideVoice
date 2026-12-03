@@ -22,10 +22,10 @@
                     <TextBox x:Name="NameBox" Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Имя"/>
                     <TextBlock Text="Логин" Style="{StaticResource Text.Label}"/>
                     <TextBox Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Логин"/>
-                    <TextBlock Text="Электронная почта" Style="{StaticResource Text.Label}"/>
+                    <TextBlock Text="Электронная почта (необязательно)" Style="{StaticResource Text.Label}"/>
                     <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Электронная почта"/>
                     <Button Content="СОХРАНИТЬ ДАННЫЕ" Style="{StaticResource Button.Primary}" HorizontalAlignment="Left"
-                            Margin="0,20,0,0" Command="{Binding SaveProfileCommand}" AutomationProperties.Name="Сохранить данные профиля"/>
+                            Margin="0,20,0,0" Command="{Binding SaveProfileCommand}" AutomationProperties.Name="Сохранить данные" AutomationProperties.HelpText="Сохраняет имя, логин и почту"/>
                 </StackPanel>
             </Border>
 
@@ -40,9 +40,9 @@
                     <c:PasswordInput x:Name="NewField" Label="Новый пароль" IsRevealed="{Binding IsChecked, ElementName=RevealBox}"/>
                     <TextBlock Text="Повторите новый пароль" Style="{StaticResource Text.Label}"/>
                     <c:PasswordInput x:Name="RepeatField" Label="Повторите новый пароль" IsRevealed="{Binding IsChecked, ElementName=RevealBox}"/>
-                    <CheckBox x:Name="RevealBox" Content="Показать пароли" Margin="0,16,0,0" AutomationProperties.Name="Показать пароли"/>
+                    <CheckBox x:Name="RevealBox" Content="Показать пароли" Margin="0,16,0,0" AutomationProperties.Name="Показать пароли" AutomationProperties.HelpText="Показывает введённые символы вместо точек"/>
                     <Button Content="СМЕНИТЬ ПАРОЛЬ" Style="{StaticResource Button.Primary}" HorizontalAlignment="Left"
-                            Margin="0,20,0,0" Click="ChangePassword_Click" AutomationProperties.Name="Сменить пароль"/>
+                            Margin="0,20,0,0" Click="ChangePassword_Click" AutomationProperties.Name="Сменить пароль" AutomationProperties.HelpText="Заменяет текущий пароль новым"/>
                 </StackPanel>
             </Border>
 

@@ -77,8 +77,8 @@ public sealed partial class HomeViewModel : PageViewModel
         CancelWork();
         var dialog = new OpenFileDialog
         {
-            Title = "Выберите презентацию PowerPoint",
-            Filter = "Презентации PowerPoint (*.pptx)|*.pptx",
+            Title = "Выберите презентацию",
+            Filter = PresentationReader.FileFilter,
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -97,8 +97,11 @@ public sealed partial class HomeViewModel : PageViewModel
             LoadSession(session);
             Progress = 0;
             var hidden = slides.Count(s => s.IsHidden);
+            var images = slides.Sum(s => s.Visuals.Count(v => v.IsImage));
             Notify($"Презентация открыта. Слайдов: {slides.Count}" +
-                   (hidden > 0 ? $", из них скрытых: {hidden}" : "") + ". F5 — озвучить всю презентацию.");
+                   (hidden > 0 ? $", из них скрытых: {hidden}" : "") +
+                   (images > 0 ? $", картинок: {images}" : "") + ". F5 — озвучить всю презентацию.");
+            _ = RecognizeImagesAsync(session);
         }
         catch (Exception ex)   // повреждённый файл, нет доступа, не .pptx и т. п.
         {
@@ -261,6 +264,58 @@ public sealed partial class HomeViewModel : PageViewModel
         return (Shell.Settings.SkipHiddenSlides ? all.Where(s => !s.IsHidden) : all).ToList() is { Count: > 0 } list
             ? list
             : Slides.Select(s => s.Content).ToList();
+    }
+
+    // ----- картинки --------------------------------------------------------
+
+    /// <summary>
+    /// В фоне распознаёт текст на картинках без описания и добавляет его к слайдам.
+    /// Презентацию можно слушать сразу: распознанное подхватится, как только будет готово.
+    /// </summary>
+    private async Task RecognizeImagesAsync(PresentationSession session)
+    {
+        if (!Shell.Settings.ReadTextOnImages) return;
+        var pending = session.Slides
+            .SelectMany((slide, index) => slide.Visuals
+                .Select((visual, vi) => (index, vi, visual))
+                .Where(x => x.visual.IsImage && x.visual.ImageData is not null
+                            && x.visual.RecognizedText.Length == 0
+                            && ImageTextRecognizer.CanRecognize(x.visual.ImageType)))
+            .ToList();
+        if (pending.Count == 0) return;
+
+        var found = 0;
+        for (var n = 0; n < pending.Count; n++)
+        {
+            if (!ReferenceEquals(Shell.Session, session)) return;     // открыли другую презентацию
+            if (!IsBusy) Status = $"Распознаю текст на картинках: {n + 1} из {pending.Count}…";
+
+            var (slideIndex, visualIndex, visual) = pending[n];
+            string text;
+            try { text = await ImageTextRecognizer.RecognizeAsync(visual.ImageData!); }
+            catch (Exception ex) { Log.Error("Распознавание картинки", ex); continue; }
+            if (text.Length == 0) continue;
+
+            found++;
+            var slide = session.Slides[slideIndex];
+            var visuals = slide.Visuals.ToList();
+            visuals[visualIndex] = visual with { RecognizedText = text };
+            var updated = slide with { Visuals = visuals };
+            var all = session.Slides.ToList();
+            all[slideIndex] = updated;
+            session.Slides = all;
+
+            if (slideIndex < Slides.Count)
+            {
+                var wasSelected = SelectedSlide?.Index == slideIndex;
+                Slides[slideIndex] = new SlideItem(slideIndex, updated);
+                if (wasSelected) SelectedSlide = Slides[slideIndex];
+            }
+        }
+
+        if (!IsBusy)
+            Status = found > 0 ? $"Текст распознан на картинках: {found}. F5 — озвучить всю презентацию."
+                               : $"Слайдов: {Slides.Count}. F5 — вся презентация, Shift+F5 — выбранный слайд.";
     }
 
     // ----- служебное -------------------------------------------------------

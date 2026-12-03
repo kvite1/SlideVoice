@@ -108,7 +108,8 @@ public sealed class NeuralVoiceEngine
         var rate = ratePercent.ToString("+0;-0", CultureInfo.InvariantCulture);
         var pitch = pitchHz.ToString("+0;-0", CultureInfo.InvariantCulture);
         var clean = new string(text.Where(c => !char.IsControl(c)).ToArray());
-        return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ru-RU'>" +
+        // Язык мультиязычные голоса определяют сами по тексту
+        return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>" +
                $"<voice name='{FullVoiceName(voice)}'>" +
                $"<prosody pitch='{pitch}Hz' rate='{rate}%' volume='+0%'>{SecurityElement.Escape(clean)}</prosody>" +
                "</voice></speak>";

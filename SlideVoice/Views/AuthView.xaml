@@ -18,18 +18,12 @@
                     <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="Имя" Style="{StaticResource Text.Label}"/>
                         <TextBox x:Name="NameBox" Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
-                                 AutomationProperties.Name="Имя"/>
+                                 AutomationProperties.Name="Имя" AutomationProperties.HelpText="Как к вам обращаться"/>
                     </StackPanel>
 
                     <TextBlock Text="Логин" Style="{StaticResource Text.Label}"/>
                     <TextBox x:Name="LoginBox" Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}"
-                             AutomationProperties.Name="Логин"/>
-
-                    <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="Электронная почта" Style="{StaticResource Text.Label}"/>
-                        <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
-                                 AutomationProperties.Name="Электронная почта"/>
-                    </StackPanel>
+                             AutomationProperties.Name="Логин" AutomationProperties.HelpText="Латинские буквы и цифры, от 3 символов"/>
 
                     <TextBlock Text="Пароль" Style="{StaticResource Text.Label}"/>
                     <c:PasswordInput x:Name="PasswordField" Label="Пароль"
@@ -43,15 +37,16 @@
                     </StackPanel>
 
                     <CheckBox x:Name="RevealBox" Content="Показать пароль" Margin="0,16,0,0"
-                              AutomationProperties.Name="Показать пароль"/>
+                              AutomationProperties.Name="Показать пароль" AutomationProperties.HelpText="Показывает введённые символы вместо точек"/>
 
                     <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Message}"/>
 
                     <Button Content="{Binding SubmitText}" Style="{StaticResource Button.Primary}" FontSize="20"
                             Margin="0,20,0,10" Padding="22,15" Click="Submit_Click" IsDefault="False"
-                            AutomationProperties.Name="{Binding SubmitText}"/>
+                            AutomationProperties.Name="{Binding SubmitText}" AutomationProperties.HelpText="{Binding SubmitHelp}"/>
                     <Button Content="{Binding SwitchText}" Style="{StaticResource Button.Secondary}"
-                            Command="{Binding SwitchModeCommand}" AutomationProperties.Name="{Binding SwitchText}"/>
+                            Command="{Binding SwitchModeCommand}" AutomationProperties.Name="{Binding SwitchText}"
+                            AutomationProperties.HelpText="{Binding SwitchHelp}"/>
                 </StackPanel>
             </Border>
         </StackPanel>

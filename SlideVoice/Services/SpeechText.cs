@@ -27,8 +27,8 @@ public static partial class SpeechText
             Add("Таблица");
             for (var i = 0; i < slide.TableRows.Count; i++) Add($"Строка {i + 1}: {slide.TableRows[i]}");
         }
-        if (settings.ReadImageDescriptions)
-            foreach (var d in slide.ImageDescriptions) Add($"Изображение: {d}");
+        foreach (var visual in slide.Visuals)
+            foreach (var line in DescribeVisual(visual, settings)) Add(line);
         if (settings.ReadNotes && slide.Notes.Length > 0) Add($"Заметки докладчика. {slide.Notes}");
         if (!slide.HasText) Add("На этом слайде нет текста");
         return sb.ToString();
@@ -45,10 +45,32 @@ public static partial class SpeechText
             sb.AppendLine().AppendLine("Таблица:");
             foreach (var r in slide.TableRows) sb.AppendLine("  " + r);
         }
-        foreach (var d in slide.ImageDescriptions) sb.AppendLine().AppendLine("Изображение: " + d);
+        foreach (var visual in slide.Visuals)
+        {
+            var lines = DescribeVisual(visual, ScreenSettings).ToList();
+            if (lines.Count > 0) sb.AppendLine().AppendLine(string.Join(" ", lines));
+        }
         if (slide.Notes.Length > 0) sb.AppendLine().AppendLine("Заметки докладчика:").AppendLine(slide.Notes);
         var text = sb.ToString().Trim();
         return text.Length > 0 ? text : "На этом слайде нет текста.";
+    }
+
+    private static readonly NarrationSettings ScreenSettings = new();
+
+    /// <summary>Что произнести о картинке, диаграмме или схеме.</summary>
+    public static IEnumerable<string> DescribeVisual(SlideVisual visual, NarrationSettings settings)
+    {
+        if (!visual.IsImage)
+        {
+            if (settings.ReadImageDescriptions && visual.Description.Length > 0) yield return visual.Description;
+            yield break;
+        }
+
+        var hasDescription = settings.ReadImageDescriptions && visual.Description.Length > 0;
+        var hasText = settings.ReadTextOnImages && visual.RecognizedText.Length > 0;
+        if (hasDescription) yield return $"Изображение: {visual.Description}";
+        if (hasText) yield return (hasDescription ? "На нём написано: " : "Изображение с надписью: ") + visual.RecognizedText;
+        if (!hasDescription && !hasText && settings.MentionUnlabeledImages) yield return "Изображение без описания";
     }
 
     public static IReadOnlyList<string> Sentences(string text) =>

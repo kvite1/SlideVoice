@@ -63,9 +63,8 @@ public sealed class NarrationService : IDisposable
     /// <summary>Пример звучания с указанными настройками.</summary>
     public async Task PreviewAsync(NarrationSettings settings, CancellationToken ct)
     {
-        var sample = new SlideContent(1, "Пример озвучки",
-            new[] { "Так будет звучать ваша презентация.", "Между предложениями слышна пауза." },
-            Array.Empty<string>(), Array.Empty<string>(), "", false);
+        var sample = SlideContent.TextOnly(1, "Пример озвучки",
+            new[] { "Так будет звучать ваша презентация.", "Между предложениями слышна пауза." });
         var preview = settings.Clone();
         preview.ReadSlideNumbers = false;
         await NarrateAsync(new[] { sample }, 0, 0, preview, null, ct);

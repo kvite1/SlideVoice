@@ -2,7 +2,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Windows 10 SDK нужен для встроенного распознавания текста на картинках (Windows.Media.Ocr) -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,8 +13,8 @@
     <AssemblyName>SlideVoice</AssemblyName>
     <ApplicationIcon>Assets\SlideVoice.ico</ApplicationIcon>
     <Product>SlideVoice</Product>
-    <Description>Озвучивание презентаций PowerPoint для слабовидящих</Description>
-    <Version>2.1.0</Version>
+    <Description>Озвучивание презентаций для слабовидящих</Description>
+    <Version>2.2.0</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
@@ -20,6 +22,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="2.20.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="PdfPig" Version="0.1.9" />
     <PackageReference Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
 

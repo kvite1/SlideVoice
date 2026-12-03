@@ -24,21 +24,26 @@ public sealed partial class AccountService
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    private const string OldDefaultVoice = "neural:ru-RU-SvetlanaNeural";
+
     private readonly string _path;
+    private readonly string _devicePath;
     private readonly List<UserAccount> _accounts;
 
     public AccountService(string? path = null)
     {
         _path = path ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SlideVoice", "accounts.json");
+        _devicePath = Path.Combine(Path.GetDirectoryName(_path)!, "device-settings.json");
         _accounts = Load();
+        if (MigrateSettings()) Save();
     }
 
-    public OperationResult Register(string displayName, string login, string email, string password, string repeat)
+    /// <summary>Регистрация: имя, логин и пароль. Почту можно указать позже в профиле.</summary>
+    public OperationResult Register(string displayName, string login, string password, string repeat)
     {
         login = login.Trim();
-        var error = ValidateName(displayName) ?? ValidateLogin(login) ?? ValidateEmail(email)
-                    ?? ValidatePassword(password, repeat);
+        var error = ValidateName(displayName) ?? ValidateLogin(login) ?? ValidatePassword(password, repeat);
         if (error is not null) return OperationResult.Fail(error);
         if (Find(login) is not null) return OperationResult.Fail("Такой логин уже занят. Придумайте другой.");
 
@@ -46,7 +51,7 @@ public sealed partial class AccountService
         {
             Login = login,
             DisplayName = displayName.Trim(),
-            Email = email.Trim(),
+            Settings = LoadDeviceSettings(),
         };
         SetPassword(account, password);
         _accounts.Add(account);
@@ -91,6 +96,53 @@ public sealed partial class AccountService
     {
         account.Settings = settings.Clone();
         Save();
+        SaveDeviceSettings(settings);
+    }
+
+    /// <summary>
+    /// Настройки этого компьютера: действуют на экранах до входа (заставка, вход, регистрация),
+    /// чтобы выключенные подсказки не включались снова после перезапуска.
+    /// </summary>
+    public NarrationSettings LoadDeviceSettings()
+    {
+        try
+        {
+            if (File.Exists(_devicePath))
+                return JsonSerializer.Deserialize<NarrationSettings>(File.ReadAllText(_devicePath), JsonOptions) ?? new();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            Log.Error("Настройки устройства", ex);
+        }
+        return new NarrationSettings();
+    }
+
+    public void SaveDeviceSettings(NarrationSettings settings)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_devicePath)!);
+            File.WriteAllText(_devicePath, JsonSerializer.Serialize(settings, JsonOptions));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Настройки устройства", ex);
+        }
+    }
+
+    /// <summary>Профили из прошлых версий получают новый живой голос по умолчанию.</summary>
+    private bool MigrateSettings()
+    {
+        var changed = false;
+        foreach (var account in _accounts)
+        {
+            var s = account.Settings ??= new NarrationSettings();
+            if (s.MigratedToV22) continue;
+            if (s.VoiceId is null or OldDefaultVoice) s.VoiceId = NarrationSettings.DefaultVoiceId;
+            s.MigratedToV22 = true;
+            changed = true;
+        }
+        return changed;
     }
 
     // ----- пароли ---------------------------------------------------------
@@ -130,8 +182,10 @@ public sealed partial class AccountService
         LoginPattern().IsMatch(login) ? null
             : "Логин: от 3 до 32 символов — латинские буквы, цифры, точка, дефис или подчёркивание.";
 
+    /// <summary>Почта необязательна; если указана — проверяем формат.</summary>
     private static string? ValidateEmail(string email) =>
-        EmailPattern().IsMatch(email.Trim()) ? null : "Проверьте адрес электронной почты.";
+        string.IsNullOrWhiteSpace(email) || EmailPattern().IsMatch(email.Trim())
+            ? null : "Проверьте адрес электронной почты или оставьте поле пустым.";
 
     private static string? ValidatePassword(string password, string repeat)
     {

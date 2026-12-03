@@ -24,10 +24,18 @@ public sealed class SpeechService
     private const int CacheableLength = 300;
     private static readonly TimeSpan OfflineRetryDelay = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// Мультиязычные голоса — разговорные, с живой интонацией, ближе всего к голосам
+    /// ИИ-ассистентов; хорошо говорят по-русски. Светлана и Дмитрий — классические русские голоса.
+    /// </summary>
     private static readonly (string Voice, string Title)[] NeuralVoices =
     {
-        ("ru-RU-SvetlanaNeural", "Светлана — нейросетевой, мягкий женский"),
-        ("ru-RU-DmitryNeural", "Дмитрий — нейросетевой, спокойный мужской"),
+        ("en-US-AvaMultilingualNeural", "Ава — живой разговорный женский, как у ИИ-ассистентов"),
+        ("en-US-AndrewMultilingualNeural", "Эндрю — живой разговорный мужской, как у ИИ-ассистентов"),
+        ("en-US-EmmaMultilingualNeural", "Эмма — тёплый мягкий женский"),
+        ("en-US-BrianMultilingualNeural", "Брайан — спокойный мужской"),
+        ("ru-RU-SvetlanaNeural", "Светлана — классический русский женский"),
+        ("ru-RU-DmitryNeural", "Дмитрий — классический русский мужской"),
     };
 
     private readonly NeuralVoiceEngine _neural = new();

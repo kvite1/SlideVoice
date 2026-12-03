@@ -11,14 +11,15 @@ namespace SlideVoice.ViewModels;
 public sealed class PresentationSession
 {
     public required string Path { get; init; }
-    public required IReadOnlyList<SlideContent> Slides { get; init; }
+    /// <summary>Слайды; обновляются, когда распознан текст на картинках.</summary>
+    public required IReadOnlyList<SlideContent> Slides { get; set; }
     public int SelectedIndex { get; set; }
 }
 
 /// <summary>Корень приложения: сервисы, текущий пользователь, навигация и голосовые подсказки.</summary>
 public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
-    private readonly NarrationSettings _guestSettings = new();
+    private NarrationSettings _guestSettings;
     private bool _offlineNoticeShown;
 
     [ObservableProperty]
@@ -38,6 +39,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public ShellViewModel(AccountService accounts, SpeechService speech, NarrationService narration, Announcer announcer)
     {
         Accounts = accounts;
+        _guestSettings = accounts.LoadDeviceSettings();
         Speech = speech;
         Narration = narration;
         Announcer = announcer;
@@ -80,6 +82,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         CurrentUser = null;
         Session = null;
+        _guestSettings = Accounts.LoadDeviceSettings();
         ApplySettings();
         ShowAuth();
     }
@@ -102,18 +105,21 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>Включает или выключает голосовые подсказки (кнопка в верхней панели, F4).</summary>
     [RelayCommand]
-    private void ToggleHints()
+    private void ToggleHints() => SetHintsEnabled(!HintsEnabled);
+
+    /// <summary>
+    /// Включает или выключает подсказки сразу и запоминает выбор — в профиле и для экранов до входа.
+    /// При выключении голос замолкает мгновенно и больше ничего не произносит.
+    /// </summary>
+    public void SetHintsEnabled(bool enable)
     {
-        var enable = !HintsEnabled;
         Settings.VoiceHints = enable;
         if (CurrentUser is { } user) Accounts.SaveSettings(user, Settings);
+        else Accounts.SaveDeviceSettings(Settings);
         ApplySettings();
         if (enable) Announcer.Say("Голосовые подсказки включены.");
-        else
-        {
-            Announcer.Stop();
-            Announcer.SayAlways("Подсказки выключены.");
-        }
+        CurrentPage?.ShowNotice(enable ? "Голосовые подсказки включены (F4 — выключить)."
+                                       : "Голосовые подсказки выключены (F4 — включить).");
     }
 
     /// <summary>Замолчать сейчас (клавиша Ctrl) — подсказки при этом остаются включены.</summary>

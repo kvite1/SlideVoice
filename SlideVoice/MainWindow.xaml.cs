@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using SlideVoice.ViewModels;
 
 namespace SlideVoice;
@@ -72,7 +73,11 @@ public partial class MainWindow : Window
     {
         var maximized = WindowState == WindowState.Maximized;
         WindowFrame.Margin = maximized ? new Thickness(7) : new Thickness(0);
-        MaximizeButton.Content = maximized ? "❐" : "□";
+        // Развёрнуто — два квадрата («восстановить»), иначе один квадрат
+        MaximizeIcon.Data = Geometry.Parse(maximized
+            ? "M3.2,0.8 H11.2 V8.8 M0.8,3.2 H8.8 V11.2 H0.8 Z"
+            : "M0.8,0.8 H11.2 V11.2 H0.8 Z");
+        MaximizeButton.ToolTip = maximized ? "Восстановить" : "Развернуть";
     }
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);

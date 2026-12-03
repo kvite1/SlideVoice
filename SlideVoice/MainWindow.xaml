@@ -41,7 +41,7 @@
                             Command="{Binding GoBackCommand}"
                             Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="Назад (Esc или Alt+←)"
-                            AutomationProperties.Name="Назад. Escape"/>
+                            AutomationProperties.Name="Назад" AutomationProperties.HelpText="Возвращает на предыдущий экран. Escape"/>
                     <Ellipse Width="11" Height="11" Fill="{StaticResource Brush.Yellow}" Margin="8,0,0,0"/>
                     <TextBlock Text="SlideVoice" Margin="10,0,0,2" FontSize="17" FontWeight="Bold"
                                VerticalAlignment="Center" Foreground="{StaticResource Brush.Yellow}"/>
@@ -53,22 +53,29 @@
                     <Button x:Name="HintsButton" Style="{StaticResource Button.Bar}"
                             Command="{Binding ToggleHintsCommand}"
                             ToolTip="Включить или выключить голосовые подсказки (F4). Ctrl — замолчать сейчас."
-                            AutomationProperties.Name="Голосовые подсказки. F4">
+                            AutomationProperties.Name="Голосовые подсказки" AutomationProperties.HelpText="Включает и выключает озвучивание кнопок. F4. Ctrl — замолчать сейчас">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="HintsIcon" Text="🔊" Margin="0,0,8,0" FontFamily="Segoe UI Emoji"/>
                             <TextBlock Text="{Binding HintsCaption}"/>
                             <TextBlock Text="  (F4)" Opacity="0.8"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource Button.Chrome}" Content="—" Click="Minimize_Click"
+                    <!-- Значки окна нарисованы линиями одного размера (12×12), поэтому все три кнопки симметричны -->
+                    <Button Style="{StaticResource Button.Chrome}" Click="Minimize_Click"
                             WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Свернуть"
-                            AutomationProperties.Name="Свернуть окно"/>
-                    <Button x:Name="MaximizeButton" Style="{StaticResource Button.Chrome}" Content="□" Click="Maximize_Click"
+                            AutomationProperties.Name="Свернуть окно">
+                        <Path Width="12" Height="12" Data="M0,6.5 H12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"/>
+                    </Button>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource Button.Chrome}" Click="Maximize_Click"
                             WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Развернуть"
-                            AutomationProperties.Name="Развернуть или восстановить окно"/>
-                    <Button Style="{StaticResource Button.ChromeClose}" Content="✕" Click="Close_Click"
+                            AutomationProperties.Name="Развернуть или восстановить окно">
+                        <Path x:Name="MaximizeIcon" Width="12" Height="12" Data="M0.8,0.8 H11.2 V11.2 H0.8 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"/>
+                    </Button>
+                    <Button Style="{StaticResource Button.ChromeClose}" Click="Close_Click"
                             WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Закрыть"
-                            AutomationProperties.Name="Закрыть программу"/>
+                            AutomationProperties.Name="Закрыть программу">
+                        <Path Width="12" Height="12" Data="M0.8,0.8 L11.2,11.2 M11.2,0.8 L0.8,11.2" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"/>
+                    </Button>
                 </StackPanel>
             </Grid>
             <Border Grid.Row="1" Background="#3A3100"/>

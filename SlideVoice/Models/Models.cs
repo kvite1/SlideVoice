@@ -1,34 +1,62 @@
 namespace SlideVoice.Models;
 
-/// <summary>Содержимое одного слайда, извлечённое из .pptx.</summary>
+/// <summary>Вид визуального элемента слайда.</summary>
+public enum VisualKind
+{
+    Image,
+    Chart,
+    Diagram,
+}
+
+/// <summary>
+/// Картинка, диаграмма или схема на слайде. Для картинок хранится само изображение,
+/// чтобы распознать на нём текст, если автор не добавил описание.
+/// </summary>
+public sealed record SlideVisual(VisualKind Kind, string Description, byte[]? ImageData = null, string? ImageType = null)
+{
+    /// <summary>Текст, распознанный на картинке (заполняется после открытия презентации).</summary>
+    public string RecognizedText { get; init; } = "";
+
+    public bool IsImage => Kind == VisualKind.Image;
+}
+
+/// <summary>Содержимое одного слайда, извлечённое из презентации.</summary>
 public sealed record SlideContent(
     int Number,
     string Title,
     IReadOnlyList<string> Paragraphs,
     IReadOnlyList<string> TableRows,
-    IReadOnlyList<string> ImageDescriptions,
+    IReadOnlyList<SlideVisual> Visuals,
     string Notes,
     bool IsHidden)
 {
     public bool HasText => Title.Length > 0 || Paragraphs.Count > 0 || TableRows.Count > 0;
+
+    public static SlideContent TextOnly(int number, string title, IReadOnlyList<string> paragraphs, string notes = "") =>
+        new(number, title, paragraphs, Array.Empty<string>(), Array.Empty<SlideVisual>(), notes, false);
 }
 
 /// <summary>Настройки озвучивания и интерфейса конкретного пользователя.</summary>
 public sealed class NarrationSettings
 {
-    /// <summary>Нейросетевой голос по умолчанию: мягкий женский.</summary>
-    public const string DefaultVoiceId = "neural:ru-RU-SvetlanaNeural";
+    /// <summary>Голос по умолчанию: живой разговорный, похожий на голоса ИИ-ассистентов.</summary>
+    public const string DefaultVoiceId = "neural:en-US-AvaMultilingualNeural";
 
-    /// <summary>Голос: "neural:ru-RU-SvetlanaNeural" или "windows:Microsoft Irina Desktop".</summary>
+    /// <summary>Значение «как у презентации» для голоса подсказок.</summary>
+    public const string SameAsNarration = "";
+
+    // ----- Чтение презентации -----
+
+    /// <summary>Голос: "neural:…" (нейросетевой) или "windows:…" (установленный в Windows).</summary>
     public string VoiceId { get; set; } = DefaultVoiceId;
 
     /// <summary>Скорость: от −10 (медленно) до +10 (быстро), 0 — обычная.</summary>
-    public int Rate { get; set; } = -1;
+    public int Rate { get; set; }
 
     /// <summary>Тон: от −10 (ниже, мягче) до +10 (выше). Действует на нейросетевые голоса.</summary>
-    public int Pitch { get; set; } = -2;
+    public int Pitch { get; set; } = -1;
 
-    /// <summary>Громкость, 0–100 %.</summary>
+    /// <summary>Громкость чтения, 0–100 %.</summary>
     public int Volume { get; set; } = 70;
 
     /// <summary>Пауза между слайдами, секунды.</summary>
@@ -39,16 +67,56 @@ public sealed class NarrationSettings
 
     public bool ReadNotes { get; set; } = true;
     public bool ReadSlideNumbers { get; set; } = true;
-    public bool ReadImageDescriptions { get; set; } = true;
     public bool SkipHiddenSlides { get; set; } = true;
 
-    /// <summary>Голосовые подсказки интерфейса (кнопки, поля, сообщения).</summary>
+    // ----- Картинки, диаграммы, схемы -----
+
+    /// <summary>Читать описания картинок, диаграммы и схемы.</summary>
+    public bool ReadImageDescriptions { get; set; } = true;
+
+    /// <summary>Распознавать и читать текст на картинках (без интернета, средствами Windows).</summary>
+    public bool ReadTextOnImages { get; set; } = true;
+
+    /// <summary>Сообщать о картинках, у которых нет ни описания, ни текста.</summary>
+    public bool MentionUnlabeledImages { get; set; } = true;
+
+    // ----- Голосовые подсказки интерфейса -----
+
+    /// <summary>Подсказки включены (кнопка в верхней панели, F4).</summary>
     public bool VoiceHints { get; set; } = true;
+
+    /// <summary>Голос подсказок; пустая строка — как у презентации.</summary>
+    public string HintVoiceId { get; set; } = SameAsNarration;
+
+    /// <summary>Громкость подсказок, 0–100 %.</summary>
+    public int HintVolume { get; set; } = 55;
+
+    /// <summary>Скорость подсказок, от −10 до +10.</summary>
+    public int HintRate { get; set; } = 1;
+
+    /// <summary>Озвучивать элемент при наведении мыши (а не только при переходе клавишей Tab).</summary>
+    public bool HintOnHover { get; set; } = true;
+
+    /// <summary>Добавлять назначение элемента («открывает настройки голоса…»), а не только название.</summary>
+    public bool HintExplainPurpose { get; set; } = true;
 
     /// <summary>Масштаб интерфейса: 1.0, 1.2 или 1.4.</summary>
     public double UiScale { get; set; } = 1.0;
 
+    /// <summary>Профиль уже переведён на голоса версии 2.2 (служебное поле).</summary>
+    public bool MigratedToV22 { get; set; }
+
     public NarrationSettings Clone() => (NarrationSettings)MemberwiseClone();
+
+    /// <summary>Настройки для синтеза подсказок: свой голос, скорость и громкость.</summary>
+    public NarrationSettings ForHints()
+    {
+        var hints = Clone();
+        if (!string.IsNullOrEmpty(HintVoiceId)) hints.VoiceId = HintVoiceId;
+        hints.Rate = HintRate;
+        hints.Volume = HintVolume;
+        return hints;
+    }
 }
 
 /// <summary>Учётная запись. Пароль хранится только как PBKDF2-хэш с солью.</summary>

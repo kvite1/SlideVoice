@@ -15,7 +15,8 @@ public sealed partial class AuthViewModel : PageViewModel
     public bool AnimateEntrance { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Heading), nameof(Subheading), nameof(SubmitText), nameof(SwitchText), nameof(CanGoBack))]
+    [NotifyPropertyChangedFor(nameof(Heading), nameof(Subheading), nameof(SubmitText), nameof(SwitchText),
+                              nameof(SubmitHelp), nameof(SwitchHelp), nameof(CanGoBack))]
     private bool _isRegisterMode;
 
     [ObservableProperty]
@@ -24,16 +25,15 @@ public sealed partial class AuthViewModel : PageViewModel
     [ObservableProperty]
     private string _displayName = "";
 
-    [ObservableProperty]
-    private string _email = "";
-
     public string Heading => IsRegisterMode ? "Регистрация" : "Вход в SlideVoice";
     public string Subheading => IsRegisterMode ? "Заполните поля и нажмите «Создать профиль»" : "Введите логин и пароль";
     public string SubmitText => IsRegisterMode ? "СОЗДАТЬ ПРОФИЛЬ" : "ВОЙТИ";
     public string SwitchText => IsRegisterMode ? "Уже есть профиль? Войти" : "Нет профиля? Создать";
+    public string SubmitHelp => IsRegisterMode ? "Создаёт новый профиль с введёнными данными" : "Входит в программу с введёнными логином и паролем";
+    public string SwitchHelp => IsRegisterMode ? "Возвращает к экрану входа" : "Открывает регистрацию нового профиля";
 
     public override string HelpText => IsRegisterMode
-        ? "Регистрация. Заполните имя, логин, электронную почту и дважды введите пароль, " +
+        ? "Регистрация. Заполните имя и логин и дважды введите пароль, " +
           "затем нажмите Создать профиль. Пароль — не короче восьми символов, с буквами и цифрами. " +
           "Переход между полями — клавиша Tab."
         : "Вход. Введите логин и пароль и нажмите Войти. Если профиля нет, нажмите Создать. " +
@@ -60,7 +60,7 @@ public sealed partial class AuthViewModel : PageViewModel
     {
         if (IsRegisterMode)
         {
-            var result = Shell.Accounts.Register(DisplayName, Login, Email, password, repeat);
+            var result = Shell.Accounts.Register(DisplayName, Login, password, repeat);
             if (!result.Success)
             {
                 Notify(result.Error!, error: true);

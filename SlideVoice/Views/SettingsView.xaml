@@ -7,7 +7,7 @@
     </UserControl.InputBindings>
 
     <UserControl.Resources>
-        <!-- Строка «название — значение» над ползунком -->
+        <!-- Значение над ползунком -->
         <Style x:Key="ValueText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -19,54 +19,103 @@
 
     <ScrollViewer Style="{StaticResource PageScroll}">
         <StackPanel MaxWidth="1100">
-            <DockPanel Margin="0,0,0,22">
-                <StackPanel>
-                    <TextBlock Text="Настройки озвучки" Style="{StaticResource Text.Title}"/>
-                    <TextBlock Text="Голос, скорость, интервалы и внешний вид" Style="{StaticResource Text.Subtitle}"/>
-                </StackPanel>
-            </DockPanel>
+            <StackPanel Margin="0,0,0,22">
+                <TextBlock Text="Настройки" Style="{StaticResource Text.Title}"/>
+                <TextBlock Text="Голос чтения, голосовые подсказки, картинки и внешний вид" Style="{StaticResource Text.Subtitle}"/>
+            </StackPanel>
 
-            <!-- 01 Голос -->
+            <!-- 01 Голос чтения -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="01   Голос" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="01   Голос чтения презентации" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Style="{StaticResource Text.CardHint}"
-                               Text="Нейросетевые голоса звучат естественно и требуют интернета. Без интернета программа сама переключится на голос Windows."/>
+                               Text="Ава и Эндрю — живые разговорные голоса, похожие на голоса ИИ-ассистентов. Нейросетевым голосам нужен интернет; без него программа сама переключится на голос Windows."/>
 
                     <TextBlock Text="Голос" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
                     <ComboBox x:Name="VoiceBox" ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice}"
-                              DisplayMemberPath="Title" AutomationProperties.Name="Голос"/>
+                              DisplayMemberPath="Title" AutomationProperties.Name="Голос чтения презентации"
+                              AutomationProperties.HelpText="Выбирает, каким голосом читаются слайды"/>
+
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Volume, StringFormat='{}{0:0} %'}"/>
+                        <TextBlock Text="Громкость чтения" Style="{StaticResource Text.Label}"/>
+                    </DockPanel>
+                    <Slider Minimum="10" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Tag="процентов"
+                            Value="{Binding Volume}" AutomationProperties.Name="Громкость чтения презентации"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Rate, StringFormat='{}{0:+0;−0;0}'}"/>
                         <TextBlock Text="Скорость речи" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
-                            Value="{Binding Rate}" AutomationProperties.Name="Скорость речи. Минус — медленнее, плюс — быстрее"/>
+                            Value="{Binding Rate}" AutomationProperties.Name="Скорость чтения"
+                            AutomationProperties.HelpText="Минус — медленнее, плюс — быстрее"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Pitch, StringFormat='{}{0:+0;−0;0}'}"/>
                         <TextBlock Text="Тон голоса" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
-                            Value="{Binding Pitch}" AutomationProperties.Name="Тон голоса. Минус — ниже и мягче, плюс — выше"/>
+                            Value="{Binding Pitch}" AutomationProperties.Name="Тон голоса"
+                            AutomationProperties.HelpText="Минус — ниже и мягче, плюс — выше"/>
 
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Volume, StringFormat='{}{0:0} %'}"/>
-                        <TextBlock Text="Громкость" Style="{StaticResource Text.Label}"/>
-                    </DockPanel>
-                    <Slider Minimum="10" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Tag="процентов"
-                            Value="{Binding Volume}" AutomationProperties.Name="Громкость"/>
-
-                    <TextBlock Style="{StaticResource Text.CardHint}" Margin="0,8,0,0"
-                               Text="Совет: для мягкого звучания понизьте тон на 2–3 деления и уменьшите громкость до 60–70 %."/>
+                    <Button Content="▶  Прослушать голос чтения" Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left"
+                            Margin="0,18,0,0" Command="{Binding PreviewCommand}"
+                            AutomationProperties.Name="Прослушать голос чтения"
+                            AutomationProperties.HelpText="Читает пример с выбранными, ещё не сохранёнными настройками"/>
                 </StackPanel>
             </Border>
 
-            <!-- 02 Интервалы -->
+            <!-- 02 Голосовые подсказки -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="02   Интервалы" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="02   Голосовые подсказки" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Style="{StaticResource Text.CardHint}"
+                               Text="Озвучивание кнопок и действий. Включается и выключается сразу — здесь или клавишей F4. Клавиша Ctrl обрывает текущую фразу."/>
+
+                    <CheckBox Content="Голосовые подсказки" IsChecked="{Binding VoiceHints}" Margin="0,0,0,0"
+                              AutomationProperties.Name="Голосовые подсказки"
+                              AutomationProperties.HelpText="Озвучивание кнопок и действий. Действует сразу"/>
+
+                    <TextBlock Text="Голос подсказок" Style="{StaticResource Text.Label}"/>
+                    <ComboBox ItemsSource="{Binding HintVoices}" SelectedItem="{Binding SelectedHintVoice}"
+                              DisplayMemberPath="Title" AutomationProperties.Name="Голос подсказок"
+                              AutomationProperties.HelpText="Можно выбрать голос, отличный от голоса чтения"/>
+
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding HintVolume, StringFormat='{}{0:0} %'}"/>
+                        <TextBlock Text="Громкость подсказок" Style="{StaticResource Text.Label}"/>
+                    </DockPanel>
+                    <Slider Minimum="0" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Tag="процентов"
+                            Value="{Binding HintVolume}" AutomationProperties.Name="Громкость подсказок"
+                            AutomationProperties.HelpText="Ноль — подсказки без звука"/>
+
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding HintRate, StringFormat='{}{0:+0;−0;0}'}"/>
+                        <TextBlock Text="Скорость подсказок" Style="{StaticResource Text.Label}"/>
+                    </DockPanel>
+                    <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
+                            Value="{Binding HintRate}" AutomationProperties.Name="Скорость подсказок"
+                            AutomationProperties.HelpText="Минус — медленнее, плюс — быстрее"/>
+
+                    <CheckBox Content="Озвучивать кнопки при наведении мыши" IsChecked="{Binding HintOnHover}"
+                              AutomationProperties.Name="Озвучивать кнопки при наведении мыши"
+                              AutomationProperties.HelpText="Если выключено, подсказки звучат только при переходе клавишей Tab"/>
+                    <CheckBox Content="Объяснять, что делает кнопка" IsChecked="{Binding HintExplainPurpose}"
+                              AutomationProperties.Name="Объяснять, что делает кнопка"
+                              AutomationProperties.HelpText="Если выключено, звучит только название"/>
+
+                    <Button Content="▶  Прослушать подсказку" Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left"
+                            Margin="0,18,0,0" Command="{Binding PreviewHintsCommand}"
+                            AutomationProperties.Name="Прослушать подсказку"
+                            AutomationProperties.HelpText="Произносит пример подсказки с выбранными голосом, громкостью и скоростью"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 03 Интервалы -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="03   Интервалы" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Text="Сколько молчать между слайдами и между предложениями." Style="{StaticResource Text.CardHint}"/>
 
                     <DockPanel>
@@ -85,32 +134,46 @@
                 </StackPanel>
             </Border>
 
-            <!-- 03 Что читать -->
+            <!-- 04 Что читать -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="03   Что читать" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="04   Что читать" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Text="Какие части слайда произносить." Style="{StaticResource Text.CardHint}"/>
                     <CheckBox Content="Номер слайда («Слайд 3 из 10»)" IsChecked="{Binding ReadSlideNumbers}"
                               AutomationProperties.Name="Называть номер слайда"/>
                     <CheckBox Content="Заметки докладчика" IsChecked="{Binding ReadNotes}"
                               AutomationProperties.Name="Читать заметки докладчика"/>
-                    <CheckBox Content="Описания изображений (замещающий текст)" IsChecked="{Binding ReadImageDescriptions}"
-                              AutomationProperties.Name="Читать описания изображений"/>
                     <CheckBox Content="Пропускать скрытые слайды" IsChecked="{Binding SkipHiddenSlides}"
-                              AutomationProperties.Name="Пропускать скрытые слайды"/>
+                              AutomationProperties.Name="Пропускать скрытые слайды"
+                              AutomationProperties.HelpText="Касается чтения всей презентации; отдельный слайд читается всегда"/>
                 </StackPanel>
             </Border>
 
-            <!-- 04 Интерфейс -->
+            <!-- 05 Картинки -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="04   Интерфейс" Style="{StaticResource Text.CardTitle}"/>
-                    <TextBlock Text="Размер элементов и голосовые подсказки." Style="{StaticResource Text.CardHint}"/>
-                    <CheckBox Content="Голосовые подсказки к кнопкам и полям (также F4 в любом месте)" IsChecked="{Binding VoiceHints}"
-                              AutomationProperties.Name="Голосовые подсказки к кнопкам и полям"/>
-                    <TextBlock Text="Размер интерфейса" Style="{StaticResource Text.Label}"/>
+                    <TextBlock Text="05   Картинки, диаграммы и схемы" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Style="{StaticResource Text.CardHint}"
+                               Text="Программа читает описания картинок (замещающий текст), данные диаграмм, текст схем SmartArt и распознаёт надписи на самих картинках."/>
+                    <CheckBox Content="Описания картинок, диаграммы и схемы" IsChecked="{Binding ReadImageDescriptions}"
+                              AutomationProperties.Name="Читать описания картинок, диаграммы и схемы"/>
+                    <CheckBox Content="Распознавать текст на картинках" IsChecked="{Binding ReadTextOnImages}"
+                              AutomationProperties.Name="Распознавать текст на картинках"
+                              AutomationProperties.HelpText="Читает надписи на скриншотах, плакатах и схемах-картинках. Работает без интернета"/>
+                    <CheckBox Content="Сообщать о картинках без описания" IsChecked="{Binding MentionUnlabeledImages}"
+                              AutomationProperties.Name="Сообщать о картинках без описания"
+                              AutomationProperties.HelpText="Говорит «изображение без описания», чтобы было понятно, что на слайде есть картинка"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 06 Интерфейс -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="06   Интерфейс" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="Размер элементов на экране." Style="{StaticResource Text.CardHint}"/>
                     <ComboBox ItemsSource="{Binding Scales}" SelectedItem="{Binding SelectedScale}"
-                              DisplayMemberPath="Title" AutomationProperties.Name="Размер интерфейса"/>
+                              DisplayMemberPath="Title" AutomationProperties.Name="Размер интерфейса"
+                              AutomationProperties.HelpText="Увеличивает все элементы программы"/>
                 </StackPanel>
             </Border>
 
@@ -118,11 +181,13 @@
 
             <WrapPanel>
                 <Button Content="✔  СОХРАНИТЬ  (Ctrl+S)" Style="{StaticResource Button.Primary}" FontSize="19"
-                        Command="{Binding SaveCommand}" Margin="0,0,12,12" AutomationProperties.Name="Сохранить настройки. Ctrl S"/>
-                <Button Content="▶  Прослушать пример" Style="{StaticResource Button.Secondary}"
-                        Command="{Binding PreviewCommand}" Margin="0,0,12,12" AutomationProperties.Name="Прослушать пример с новыми настройками"/>
+                        Command="{Binding SaveCommand}" Margin="0,0,12,12"
+                        AutomationProperties.Name="Сохранить настройки"
+                        AutomationProperties.HelpText="Применяет настройки и возвращает на главный экран. Ctrl S"/>
                 <Button Content="Сбросить" Style="{StaticResource Button.Secondary}"
-                        Command="{Binding ResetCommand}" Margin="0,0,12,12" AutomationProperties.Name="Сбросить к стандартным значениям"/>
+                        Command="{Binding ResetCommand}" Margin="0,0,12,12"
+                        AutomationProperties.Name="Сбросить настройки"
+                        AutomationProperties.HelpText="Возвращает стандартные значения; применяются после сохранения"/>
             </WrapPanel>
         </StackPanel>
     </ScrollViewer>

@@ -9,18 +9,25 @@ public sealed record ScaleOption(double Value, string Title)
     public override string ToString() => Title;
 }
 
-/// <summary>Настройки редактируются в копии и применяются только по кнопке «Сохранить».</summary>
+/// <summary>
+/// Настройки редактируются в копии и применяются по кнопке «Сохранить».
+/// Исключение — включение и выключение подсказок: оно действует сразу.
+/// </summary>
 public sealed partial class SettingsViewModel : PageViewModel
 {
     private CancellationTokenSource? _previewCts;
+    private bool _loading;
 
     public SettingsViewModel(ShellViewModel shell) : base(shell)
     {
         Voices = shell.Speech.GetVoices();
+        HintVoices = new[] { new VoiceOption(NarrationSettings.SameAsNarration, "Как у чтения презентации") }
+            .Concat(Voices).ToList();
         Load(shell.Settings);
     }
 
     public IReadOnlyList<VoiceOption> Voices { get; }
+    public IReadOnlyList<VoiceOption> HintVoices { get; }
 
     public IReadOnlyList<ScaleOption> Scales { get; } = new[]
     {
@@ -29,29 +36,49 @@ public sealed partial class SettingsViewModel : PageViewModel
         new ScaleOption(1.4, "Огромный (140 %)"),
     };
 
+    // Чтение презентации
+    [ObservableProperty] private VoiceOption? _selectedVoice;
     [ObservableProperty] private double _rate;
     [ObservableProperty] private double _pitch;
     [ObservableProperty] private double _volume;
     [ObservableProperty] private double _slidePause;
     [ObservableProperty] private double _sentencePause;
-    [ObservableProperty] private VoiceOption? _selectedVoice;
-    [ObservableProperty] private ScaleOption? _selectedScale;
     [ObservableProperty] private bool _readNotes;
     [ObservableProperty] private bool _readSlideNumbers;
-    [ObservableProperty] private bool _readImageDescriptions;
     [ObservableProperty] private bool _skipHiddenSlides;
+
+    // Картинки
+    [ObservableProperty] private bool _readImageDescriptions;
+    [ObservableProperty] private bool _readTextOnImages;
+    [ObservableProperty] private bool _mentionUnlabeledImages;
+
+    // Подсказки
     [ObservableProperty] private bool _voiceHints;
+    [ObservableProperty] private VoiceOption? _selectedHintVoice;
+    [ObservableProperty] private double _hintVolume;
+    [ObservableProperty] private double _hintRate;
+    [ObservableProperty] private bool _hintOnHover;
+    [ObservableProperty] private bool _hintExplainPurpose;
+
+    // Интерфейс
+    [ObservableProperty] private ScaleOption? _selectedScale;
 
     public override string HelpText =>
         "Настройки. Переходите между настройками клавишей Tab. Ползунки двигаются стрелками, " +
-        "переключатели — пробелом. Кнопка Прослушать озвучит пример с новыми настройками. " +
+        "переключатели — пробелом. Кнопки Прослушать озвучивают пример с новыми настройками. " +
         "Не забудьте нажать Сохранить. Escape или кнопка Назад слева вверху — выйти без сохранения.";
+
+    public override string EntryAnnouncement => "Настройки. Для справки нажмите F1.";
 
     public override bool CanGoBack => true;
 
     public override void GoBack() => Shell.ShowHome();
 
-    public override string EntryAnnouncement => "Настройки озвучки. Для справки нажмите F1.";
+    /// <summary>Подсказки включаются и выключаются сразу, без кнопки «Сохранить».</summary>
+    partial void OnVoiceHintsChanged(bool value)
+    {
+        if (!_loading && value != Shell.HintsEnabled) Shell.SetHintsEnabled(value);
+    }
 
     [RelayCommand]
     private async Task PreviewAsync()
@@ -68,10 +95,18 @@ public sealed partial class SettingsViewModel : PageViewModel
     }
 
     [RelayCommand]
+    private void PreviewHints()
+    {
+        StopPreview();
+        Shell.Announcer.Demo(ToSettings().ForHints());
+    }
+
+    [RelayCommand]
     private void Save()
     {
         StopPreview();
         if (Shell.CurrentUser is { } user) Shell.Accounts.SaveSettings(user, ToSettings());
+        else Shell.Accounts.SaveDeviceSettings(ToSettings());
         Shell.ApplySettings();
         Shell.ShowHome();
         Shell.Announcer.Say("Настройки сохранены.");
@@ -80,8 +115,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     [RelayCommand]
     private void Reset()
     {
-        Load(new NarrationSettings());
-        Notify("Восстановлены стандартные значения. Нажмите Сохранить, чтобы применить их.");
+        var defaults = new NarrationSettings { VoiceHints = VoiceHints };
+        Load(defaults);
+        Notify("Восстановлены стандартные значения. Нажмите «Сохранить», чтобы применить их.");
     }
 
     public override void OnLeaving() => StopPreview();
@@ -90,37 +126,61 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         _previewCts?.Cancel();
         _previewCts = null;
+        Shell.Narration.Stop();
     }
 
     private void Load(NarrationSettings s)
     {
+        _loading = true;
+        SelectedVoice = Voices.FirstOrDefault(v => v.Id == s.VoiceId) ?? Voices[0];
         Rate = s.Rate;
         Pitch = s.Pitch;
         Volume = s.Volume;
         SlidePause = s.SlidePause;
         SentencePause = s.SentencePause;
-        SelectedVoice = Voices.FirstOrDefault(v => v.Id == s.VoiceId) ?? Voices[0];
-        SelectedScale = Scales.OrderBy(o => Math.Abs(o.Value - s.UiScale)).First();
         ReadNotes = s.ReadNotes;
         ReadSlideNumbers = s.ReadSlideNumbers;
-        ReadImageDescriptions = s.ReadImageDescriptions;
         SkipHiddenSlides = s.SkipHiddenSlides;
+
+        ReadImageDescriptions = s.ReadImageDescriptions;
+        ReadTextOnImages = s.ReadTextOnImages;
+        MentionUnlabeledImages = s.MentionUnlabeledImages;
+
         VoiceHints = s.VoiceHints;
+        SelectedHintVoice = HintVoices.FirstOrDefault(v => v.Id == s.HintVoiceId) ?? HintVoices[0];
+        HintVolume = s.HintVolume;
+        HintRate = s.HintRate;
+        HintOnHover = s.HintOnHover;
+        HintExplainPurpose = s.HintExplainPurpose;
+
+        SelectedScale = Scales.OrderBy(o => Math.Abs(o.Value - s.UiScale)).First();
+        _loading = false;
     }
 
     private NarrationSettings ToSettings() => new()
     {
+        VoiceId = SelectedVoice?.Id ?? NarrationSettings.DefaultVoiceId,
         Rate = (int)Math.Round(Rate),
         Pitch = (int)Math.Round(Pitch),
         Volume = (int)Math.Round(Volume),
         SlidePause = Math.Round(SlidePause, 1),
         SentencePause = Math.Round(SentencePause, 1),
-        VoiceId = SelectedVoice?.Id ?? NarrationSettings.DefaultVoiceId,
-        UiScale = SelectedScale?.Value ?? 1.0,
         ReadNotes = ReadNotes,
         ReadSlideNumbers = ReadSlideNumbers,
-        ReadImageDescriptions = ReadImageDescriptions,
         SkipHiddenSlides = SkipHiddenSlides,
+
+        ReadImageDescriptions = ReadImageDescriptions,
+        ReadTextOnImages = ReadTextOnImages,
+        MentionUnlabeledImages = MentionUnlabeledImages,
+
         VoiceHints = VoiceHints,
+        HintVoiceId = SelectedHintVoice?.Id ?? NarrationSettings.SameAsNarration,
+        HintVolume = (int)Math.Round(HintVolume),
+        HintRate = (int)Math.Round(HintRate),
+        HintOnHover = HintOnHover,
+        HintExplainPurpose = HintExplainPurpose,
+
+        UiScale = SelectedScale?.Value ?? 1.0,
+        MigratedToV22 = true,
     };
 }
