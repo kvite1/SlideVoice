@@ -39,7 +39,7 @@
                         </TextBlock>
                     </Button>
                     <Button Content="Выйти" Style="{StaticResource Button.Secondary}" FontSize="16" c:ButtonIcon.Glyph="&#xE7E8;"
-                            Command="{Binding SignOutCommand}" AutomationProperties.Name="Выйти" AutomationProperties.HelpText="Выход из профиля на экран входа"/>
+                            Command="{Binding SignOutCommand}" AutomationProperties.Name="Выйти" AutomationProperties.HelpText="Выход из профиля на экран входа. Сохранённый вход на этом компьютере забывается"/>
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="SlideVoice" Style="{StaticResource Text.Title}" FontSize="30"/>

@@ -171,6 +171,40 @@ public sealed partial class AccountService
         return true;
     }
 
+    // ----- «Запомнить меня» ---------------------------------------------------
+
+    /// <summary>Создаёт новый ключ входа; в профиле сохраняется только его хэш.</summary>
+    public string CreateRememberToken(UserAccount account)
+    {
+        var token = RandomNumberGenerator.GetBytes(32);
+        account.RememberTokenHash = Convert.ToBase64String(SHA256.HashData(token));
+        Save();
+        return Convert.ToBase64String(token);
+    }
+
+    /// <summary>Профиль, которому принадлежит ключ, или null (ключ отозван или повреждён).</summary>
+    public UserAccount? FindByRememberToken(string token)
+    {
+        byte[] hash;
+        try { hash = SHA256.HashData(Convert.FromBase64String(token)); }
+        catch (FormatException) { return null; }
+
+        return _accounts.FirstOrDefault(a =>
+        {
+            if (string.IsNullOrEmpty(a.RememberTokenHash)) return false;
+            try { return CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(a.RememberTokenHash), hash); }
+            catch (FormatException) { return false; }
+        });
+    }
+
+    /// <summary>Отзывает ключ «Запомнить меня» (кнопка «Выйти»).</summary>
+    public void Forget(UserAccount account)
+    {
+        if (account.RememberTokenHash is null) return;
+        account.RememberTokenHash = null;
+        Save();
+    }
+
     // ----- история озвучивания ------------------------------------------------
 
     public void AddHistory(UserAccount account, string filePath, string action)

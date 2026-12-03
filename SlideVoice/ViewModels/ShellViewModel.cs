@@ -72,15 +72,37 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public void ShowSettings() => Navigate(new SettingsViewModel(this));
     public void ShowProfile() => Navigate(new ProfileViewModel(this));
 
-    public void SignIn(UserAccount account)
+    /// <param name="remember">Запомнить вход на этом компьютере.</param>
+    public void SignIn(UserAccount account, bool remember)
     {
         CurrentUser = account;
+        if (remember) SessionStore.Save(Accounts.CreateRememberToken(account));
+        else ForgetSession(account);
         ApplySettings();
         ShowHome($"Здравствуйте, {account.DisplayName}!");
     }
 
+    /// <summary>
+    /// После заставки: если вход запомнен — сразу главный экран, иначе экран входа.
+    /// </summary>
+    public void AfterSplash()
+    {
+        var token = SessionStore.Load();
+        var account = token is null ? null : Accounts.FindByRememberToken(token);
+        if (account is null)
+        {
+            if (token is not null) SessionStore.Clear();   // ключ отозван — файл больше не нужен
+            ShowAuth(animate: true);
+            return;
+        }
+        CurrentUser = account;
+        ApplySettings();
+        ShowHome($"С возвращением, {account.DisplayName}!");
+    }
+
     public void SignOut()
     {
+        if (CurrentUser is { } user) ForgetSession(user);
         CurrentUser = null;
         Session = null;
         _guestSettings = Accounts.LoadDeviceSettings();
@@ -118,6 +140,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (enable) Announcer.Say("Голосовые подсказки включены.");
         CurrentPage?.ShowNotice(enable ? "Голосовые подсказки включены (F4 — выключить)."
                                        : "Голосовые подсказки выключены (F4 — включить).");
+    }
+
+    private void ForgetSession(UserAccount account)
+    {
+        Accounts.Forget(account);
+        SessionStore.Clear();
     }
 
     /// <summary>Меняет сохранённые настройки, сразу применяет и запоминает их.</summary>
@@ -173,8 +201,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         VoiceStatus = Speech.State switch
         {
-            VoiceState.Local => "Голос: естественный, без интернета",
-            VoiceState.Online => "Голос: из интернета",
+            VoiceState.Local => "Голос: естественный",
             VoiceState.WindowsFallback => "Голос: запасной Windows",
             VoiceState.Unavailable => "Голос: недоступен",
             _ => "Голос: проверка…",
@@ -254,5 +281,5 @@ public sealed class SplashViewModel : PageViewModel
     public override string HelpText => "Заставка. Нажмите любую клавишу, чтобы продолжить.";
     public override string EntryAnnouncement => "СлайдВойс. Озвучивание презентаций.";
 
-    public void Complete() => Shell.ShowAuth(animate: true);
+    public void Complete() => Shell.AfterSplash();
 }

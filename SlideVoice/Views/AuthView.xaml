@@ -36,7 +36,11 @@
                         <TextBlock Text="Не короче 8 символов, буквы и цифры." Style="{StaticResource Text.CardHint}" Margin="0,6,0,0"/>
                     </StackPanel>
 
-                    <CheckBox x:Name="RevealBox" Content="Показать пароль" Margin="0,16,0,0"
+                    <CheckBox Content="Запомнить меня на этом компьютере" IsChecked="{Binding RememberMe}" Margin="0,16,0,0"
+                              Visibility="{Binding ShowRememberMe, Converter={StaticResource BoolToVisibility}}"
+                              AutomationProperties.Name="Запомнить меня"
+                              AutomationProperties.HelpText="При следующем запуске программа откроется без ввода логина и пароля"/>
+                    <CheckBox x:Name="RevealBox" Content="Показать пароль" Margin="0,10,0,0"
                               AutomationProperties.Name="Показать пароль" AutomationProperties.HelpText="Показывает введённые символы вместо точек"/>
 
                     <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Message}"/>

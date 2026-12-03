@@ -160,6 +160,10 @@ public sealed class UserAccount
     public string PasswordSalt { get; set; } = "";
     public int HashIterations { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+
+    /// <summary>SHA-256 ключа «Запомнить меня»; сам ключ хранится зашифрованным только на компьютере.</summary>
+    public string? RememberTokenHash { get; set; }
+
     public NarrationSettings Settings { get; set; } = new();
 
     /// <summary>История озвучивания: новые записи в начале списка.</summary>

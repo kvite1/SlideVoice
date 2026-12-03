@@ -30,7 +30,7 @@
                 <StackPanel>
                     <TextBlock Text="01   Голос чтения презентации" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Style="{StaticResource Text.CardHint}"
-                               Text="Ирина, Денис, Дмитрий и Руслан — естественные голоса, которые работают прямо на компьютере, без интернета. Голосам с пометкой «нужен интернет» нужна связь с сервисом Microsoft; если он недоступен, программа сама возьмёт голос без интернета."/>
+                               Text="Денис и Ирина — естественные голоса, которые работают прямо на компьютере, без интернета."/>
 
                     <TextBlock Text="Голос" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
                     <ComboBox x:Name="VoiceBox" ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice}"
@@ -52,13 +52,6 @@
                             Value="{Binding Rate}" AutomationProperties.Name="Скорость чтения"
                             AutomationProperties.HelpText="Минус — медленнее, плюс — быстрее"/>
 
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Pitch, StringFormat='{}{0:+0;−0;0}'}"/>
-                        <TextBlock Text="Тон голоса (только для голосов из интернета)" Style="{StaticResource Text.Label}"/>
-                    </DockPanel>
-                    <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
-                            Value="{Binding Pitch}" AutomationProperties.Name="Тон голоса"
-                            AutomationProperties.HelpText="Минус — ниже и мягче, плюс — выше"/>
 
                     <WrapPanel Margin="0,18,0,0">
                         <Button Content="Прослушать голос чтения" Style="{StaticResource Button.Secondary}"

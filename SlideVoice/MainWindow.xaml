@@ -43,7 +43,8 @@
                             Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="Назад (Esc или Alt+←)"
                             AutomationProperties.Name="Назад" AutomationProperties.HelpText="Возвращает на предыдущий экран. Escape"/>
-                    <Ellipse Width="11" Height="11" Fill="{StaticResource Brush.Yellow}" Margin="8,0,0,0"/>
+                    <Image Source="Assets/SlideVoice.png" Width="26" Height="26" Margin="8,0,0,0"
+                           RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Значок SlideVoice"/>
                     <TextBlock Text="SlideVoice" Margin="10,0,0,2" FontSize="17" FontWeight="Bold"
                                VerticalAlignment="Center" Foreground="{StaticResource Brush.Yellow}"/>
                 </StackPanel>

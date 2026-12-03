@@ -22,8 +22,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public SettingsViewModel(ShellViewModel shell) : base(shell)
     {
         Voices = shell.Speech.GetVoices();
-        HintVoices = new[] { new VoiceOption(NarrationSettings.SameAsNarration, "Как у чтения презентации") }
-            .Concat(Voices).ToList();
+        HintVoices = Voices;   // те же два голоса: Денис и Ирина
         Load(shell.Settings);
     }
 
@@ -250,7 +249,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void Load(NarrationSettings s)
     {
         _loading = true;
-        SelectedVoice = Voices.FirstOrDefault(v => v.Id == s.VoiceId) ?? Voices[0];
+        SelectedVoice = FindVoice(s.VoiceId);
         Rate = s.Rate;
         Pitch = s.Pitch;
         Volume = s.Volume;
@@ -265,7 +264,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         MentionUnlabeledImages = s.MentionUnlabeledImages;
 
         VoiceHints = s.VoiceHints;
-        SelectedHintVoice = HintVoices.FirstOrDefault(v => v.Id == s.HintVoiceId) ?? HintVoices[0];
+        // Пустой голос подсказок означает «как у чтения»
+        SelectedHintVoice = string.IsNullOrEmpty(s.HintVoiceId) ? SelectedVoice : FindVoice(s.HintVoiceId);
         HintVolume = s.HintVolume;
         HintRate = s.HintRate;
         HintOnHover = s.HintOnHover;
@@ -280,6 +280,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedScale = Scales.OrderBy(o => Math.Abs(o.Value - s.UiScale)).First();
         _loading = false;
     }
+
+    /// <summary>Голос по сохранённому коду; незнакомые (из старых версий) заменяются Ириной.</summary>
+    private VoiceOption? FindVoice(string? id) =>
+        Voices.FirstOrDefault(v => v.Id == id)
+        ?? Voices.FirstOrDefault(v => v.Id == Shell.Speech.DefaultVoiceId)
+        ?? Voices.FirstOrDefault();
 
     private NarrationSettings ToSettings() => new()
     {

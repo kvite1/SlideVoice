@@ -23,11 +23,13 @@
     <PackageReference Include="DocumentFormat.OpenXml" Version="2.20.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="PdfPig" Version="0.1.9" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\SlideVoice.ico" />
+    <Resource Include="Assets\SlideVoice.png" />
   </ItemGroup>
 
   <!-- Голоса без интернета (Piper) упаковываются прямо внутрь SlideVoice.exe.

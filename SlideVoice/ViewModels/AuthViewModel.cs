@@ -17,11 +17,17 @@ public sealed partial class AuthViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Heading), nameof(Subheading), nameof(SubmitText), nameof(SwitchText),
                               nameof(SubmitHelp), nameof(SwitchHelp), nameof(SubmitGlyph), nameof(SwitchGlyph),
-                              nameof(CanGoBack))]
+                              nameof(CanGoBack), nameof(ShowRememberMe))]
     private bool _isRegisterMode;
 
     [ObservableProperty]
     private string _login = "";
+
+    /// <summary>Запомнить вход: при следующем запуске программа откроется сразу на главном экране.</summary>
+    [ObservableProperty]
+    private bool _rememberMe = true;
+
+    public bool ShowRememberMe => !IsRegisterMode;
 
     [ObservableProperty]
     private string _displayName = "";
@@ -81,7 +87,7 @@ public sealed partial class AuthViewModel : PageViewModel
             Notify("Неверный логин или пароль. Попробуйте ещё раз.", error: true);
             return false;
         }
-        Shell.SignIn(account);
+        Shell.SignIn(account, RememberMe);
         return true;
     }
 }
