@@ -14,7 +14,7 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Сборка одного exe-файла
+      - name: Сборка программы
         run: >
           dotnet publish SlideVoice/SlideVoice.csproj
           -c Release -r win-x64 --self-contained true
@@ -23,7 +23,44 @@ jobs:
           -p:EnableCompressionInSingleFile=true
           -o publish
 
+      # Естественные голоса без интернета: программа Piper и русские голоса кладутся
+      # в папку piper рядом с SlideVoice.exe. Если скачать не получится, программа
+      # всё равно соберётся и будет использовать запасные голоса.
+      - name: Голоса без интернета (Piper)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          Invoke-WebRequest "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" -OutFile piper.zip
+          Expand-Archive piper.zip -DestinationPath piper_unpacked -Force
+          $exe = Get-ChildItem piper_unpacked -Recurse -Filter piper.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force publish/piper/voices | Out-Null
+          Copy-Item (Join-Path $exe.DirectoryName "*") publish/piper -Recurse -Force
+          $base = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU"
+          foreach ($voice in @("irina", "denis")) {
+            $name = "ru_RU-$voice-medium"
+            Invoke-WebRequest "$base/$voice/medium/$name.onnx" -OutFile "publish/piper/voices/$name.onnx"
+            Invoke-WebRequest "$base/$voice/medium/$name.onnx.json" -OutFile "publish/piper/voices/$name.onnx.json"
+          }
+          # Библиотеки Visual C++ кладём рядом с Piper: на некоторых компьютерах их нет
+          foreach ($dll in @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+            $path = Join-Path $env:WINDIR "System32\$dll"
+            if (Test-Path $path) { Copy-Item $path publish/piper -Force }
+          }
+          # Проверка: Piper должен произнести фразу прямо на сервере сборки
+          "Проверка." | & publish/piper/piper.exe --model publish/piper/voices/ru_RU-irina-medium.onnx --output_file test.wav
+          if (!(Test-Path test.wav)) { throw "Piper не создал звук" }
+          Write-Host "Piper работает, размер звука: $((Get-Item test.wav).Length) байт"
+          Get-ChildItem publish/piper -Recurse | Measure-Object -Property Length -Sum
+
+      - name: Инструкция в архиве
+        shell: pwsh
+        run: |
+          "Распакуйте архив целиком и запускайте SlideVoice.exe из этой папки.`r`nПапка piper рядом с программой нужна для естественных голосов без интернета." |
+            Out-File -Encoding utf8 publish/ПРОЧТИТЕ.txt
+
       - uses: actions/upload-artifact@v4
         with:
           name: SlideVoice
-          path: publish/SlideVoice.exe
+          path: publish/
