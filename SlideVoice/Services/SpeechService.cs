@@ -6,48 +6,56 @@ namespace SlideVoice.Services;
 public enum VoiceState
 {
     Checking,
-    Neural,
-    WindowsFallback,
+    Local,            // естественный голос Piper на компьютере
+    Online,           // нейросетевой голос Microsoft через интернет
+    WindowsFallback,  // запасной голос Windows
     Unavailable,
 }
 
 /// <summary>
-/// Единая точка синтеза речи: выбирает движок по голосу, кэширует короткие фразы
-/// (подсказки звучат мгновенно со второго раза) и при отсутствии интернета
-/// автоматически переходит на голос Windows.
+/// Единая точка синтеза речи. Порядок запасных вариантов:
+/// выбранный голос → естественный голос Piper (без интернета) → голос Windows.
+/// Короткие фразы кэшируются — подсказки со второго раза звучат мгновенно.
 /// </summary>
 public sealed class SpeechService
 {
-    private const string NeuralPrefix = "neural:";
-    private const string WindowsPrefix = "windows:";
+    public const string PiperPrefix = "piper:";
+    public const string OnlinePrefix = "neural:";
+    public const string WindowsPrefix = "windows:";
+
     private const int CacheLimit = 400;
     private const int CacheableLength = 300;
-    private static readonly TimeSpan OfflineRetryDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan OfflineRetryDelay = TimeSpan.FromMinutes(5);
 
-    /// <summary>
-    /// Мультиязычные голоса — разговорные, с живой интонацией, ближе всего к голосам
-    /// ИИ-ассистентов; хорошо говорят по-русски. Светлана и Дмитрий — классические русские голоса.
-    /// </summary>
-    private static readonly (string Voice, string Title)[] NeuralVoices =
+    private static readonly Dictionary<string, string> PiperTitles = new()
     {
-        ("en-US-AvaMultilingualNeural", "Ава — живой разговорный женский, как у ИИ-ассистентов"),
-        ("en-US-AndrewMultilingualNeural", "Эндрю — живой разговорный мужской, как у ИИ-ассистентов"),
-        ("en-US-EmmaMultilingualNeural", "Эмма — тёплый мягкий женский"),
-        ("en-US-BrianMultilingualNeural", "Брайан — спокойный мужской"),
-        ("ru-RU-SvetlanaNeural", "Светлана — классический русский женский"),
-        ("ru-RU-DmitryNeural", "Дмитрий — классический русский мужской"),
+        ["ru_RU-irina-medium"] = "Ирина — естественный женский, без интернета",
+        ["ru_RU-denis-medium"] = "Денис — естественный мужской, без интернета",
+        ["ru_RU-dmitri-medium"] = "Дмитрий (Piper) — естественный мужской, без интернета",
+        ["ru_RU-ruslan-medium"] = "Руслан — естественный мужской, без интернета",
     };
 
-    private readonly NeuralVoiceEngine _neural = new();
+    private static readonly (string Voice, string Title)[] OnlineVoices =
+    {
+        ("en-US-AvaMultilingualNeural", "Ава — разговорный женский (нужен интернет)"),
+        ("en-US-AndrewMultilingualNeural", "Эндрю — разговорный мужской (нужен интернет)"),
+        ("en-US-EmmaMultilingualNeural", "Эмма — тёплый женский (нужен интернет)"),
+        ("en-US-BrianMultilingualNeural", "Брайан — спокойный мужской (нужен интернет)"),
+        ("ru-RU-SvetlanaNeural", "Светлана — русский женский (нужен интернет)"),
+        ("ru-RU-DmitryNeural", "Дмитрий — русский мужской (нужен интернет)"),
+    };
+
+    private readonly PiperVoiceEngine _piper = new();
+    private readonly NeuralVoiceEngine _online = new();
     private readonly WindowsVoiceEngine _windows = new();
-    private readonly SemaphoreSlim _neuralGate = new(3, 3);   // не больше трёх запросов к сервису одновременно
+    private readonly SemaphoreSlim _onlineGate = new(3, 3);
     private readonly Dictionary<string, AudioClip> _cache = new();
     private readonly Queue<string> _cacheOrder = new();
     private readonly object _cacheLock = new();
     private DateTime _offlineUntil = DateTime.MinValue;
     private VoiceState _state = VoiceState.Checking;
 
-    /// <summary>Меняется, когда голос переключается между нейросетевым и голосом Windows.</summary>
+    /// <summary>Меняется, когда реально звучащий голос переключается.</summary>
     public event EventHandler? StateChanged;
 
     public VoiceState State
@@ -62,73 +70,147 @@ public sealed class SpeechService
         }
     }
 
-    public bool IsOffline => DateTime.UtcNow < _offlineUntil;
+    /// <summary>Голос по умолчанию: естественный голос без интернета, если он установлен.</summary>
+    public string DefaultVoiceId =>
+        _piper.IsAvailable ? PiperPrefix + PreferredPiperVoice() : OnlinePrefix + OnlineVoices[0].Voice;
 
     public IReadOnlyList<VoiceOption> GetVoices()
     {
-        var voices = NeuralVoices.Select(v => new VoiceOption(NeuralPrefix + v.Voice, v.Title)).ToList();
+        var voices = new List<VoiceOption>();
+        foreach (var voice in _piper.InstalledVoices())
+            voices.Add(new VoiceOption(PiperPrefix + voice,
+                PiperTitles.TryGetValue(voice, out var title) ? title : $"{voice} — без интернета"));
+        voices.AddRange(OnlineVoices.Select(v => new VoiceOption(OnlinePrefix + v.Voice, v.Title)));
         voices.AddRange(_windows.InstalledVoices()
-            .Select(v => new VoiceOption(WindowsPrefix + v.Name, $"{v.Name} — голос Windows ({v.Culture}), без интернета")));
+            .Select(v => new VoiceOption(WindowsPrefix + v.Name, $"{v.Name} — голос Windows ({v.Culture})")));
         return voices;
     }
 
-    /// <summary>Проверка связи при запуске: заодно готовит в кэше первую фразу.</summary>
+    /// <summary>Проверка при запуске: заодно готовит в кэше первую фразу.</summary>
     public async Task WarmUpAsync(NarrationSettings settings)
     {
         try { await SynthesizeAsync("Готово.", settings, CancellationToken.None); }
         catch (Exception ex) { Log.Error("Проверка голоса", ex); }
     }
 
+    /// <summary>Проверяет каждый способ синтеза и возвращает понятный отчёт.</summary>
+    public async Task<string> DiagnoseAsync()
+    {
+        var lines = new List<string>();
+        async Task Check(string title, Func<Task<AudioClip>> run)
+        {
+            try
+            {
+                var clip = await run();
+                lines.Add($"{title}: работает ({clip.Duration.TotalSeconds:0.0} с звука).");
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Проверка: {title}", ex);
+                lines.Add($"{title}: не работает — {ex.Message}");
+            }
+        }
+
+        if (_piper.IsAvailable)
+            await Check("Голоса без интернета (Piper)",
+                () => _piper.SynthesizeAsync("Проверка.", PreferredPiperVoice(), 0, CancellationToken.None));
+        else
+            lines.Add("Голоса без интернета (Piper): не найдены рядом с SlideVoice.exe. Распакуйте архив сборки целиком.");
+
+        await Check("Голоса из интернета (Microsoft)", async () =>
+        {
+            var mp3 = await _online.SynthesizeAsync("Проверка.", OnlineVoices[0].Voice, 0, 0, CancellationToken.None);
+            return AudioClip.FromMp3(mp3);
+        });
+        await Check("Голос Windows", () => _windows.SynthesizeAsync("Проверка.", null, 0, CancellationToken.None));
+        _offlineUntil = DateTime.MinValue;   // после проверки снова пробуем выбранный голос
+        return string.Join(" ", lines);
+    }
+
     public async Task<AudioClip> SynthesizeAsync(string text, NarrationSettings settings, CancellationToken ct)
     {
-        var key = $"{settings.VoiceId}|{settings.Rate}|{settings.Pitch}|{text}";
+        var voiceId = string.IsNullOrEmpty(settings.VoiceId) ? DefaultVoiceId : settings.VoiceId;
+        var key = $"{voiceId}|{settings.Rate}|{settings.Pitch}|{text}";
         if (text.Length <= CacheableLength && TryGetCached(key) is { } cached) return cached;
 
-        var (clip, asRequested) = await SynthesizeUncachedAsync(text, settings, ct);
-        // Запасной голос не кэшируем: когда интернет вернётся, фраза прозвучит выбранным голосом
+        var (clip, asRequested) = await SynthesizeUncachedAsync(text, voiceId, settings, ct);
+        // Запасной голос не кэшируем: когда выбранный заработает, фраза прозвучит им
         if (asRequested && text.Length <= CacheableLength) AddToCache(key, clip);
         return clip;
     }
 
     private async Task<(AudioClip Clip, bool AsRequested)> SynthesizeUncachedAsync(
-        string text, NarrationSettings settings, CancellationToken ct)
+        string text, string voiceId, NarrationSettings settings, CancellationToken ct)
     {
-        var id = settings.VoiceId ?? NarrationSettings.DefaultVoiceId;
+        if (voiceId.StartsWith(WindowsPrefix, StringComparison.Ordinal))
+            return (await WindowsAsync(text, voiceId[WindowsPrefix.Length..], settings.Rate, ct), true);
 
-        if (id.StartsWith(WindowsPrefix, StringComparison.Ordinal))
-            return (await WindowsAsync(text, id[WindowsPrefix.Length..], settings.Rate, ct), true);
-
-        var voice = id.StartsWith(NeuralPrefix, StringComparison.Ordinal) ? id[NeuralPrefix.Length..] : NeuralVoices[0].Voice;
-        if (!IsOffline)
+        if (voiceId.StartsWith(PiperPrefix, StringComparison.Ordinal))
         {
-            await _neuralGate.WaitAsync(ct);
-            try
-            {
-                var mp3 = await _neural.SynthesizeAsync(text, voice, settings.Rate * 5, settings.Pitch * 2, ct);
-                var clip = await Task.Run(() => AudioClip.FromMp3(mp3), ct);
-                State = VoiceState.Neural;
-                return (clip, true);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                // Нет интернета, сервис недоступен или истекло время ожидания —
-                // минуту работаем на голосе Windows, потом пробуем снова
-                Log.Error("Нейросетевой голос", ex);
-                _offlineUntil = DateTime.UtcNow + OfflineRetryDelay;
-            }
-            finally
-            {
-                _neuralGate.Release();
-            }
+            var local = await TryPiperAsync(text, voiceId[PiperPrefix.Length..], settings.Rate, ct);
+            if (local is not null) return (local, true);
+        }
+        else if (voiceId.StartsWith(OnlinePrefix, StringComparison.Ordinal) && DateTime.UtcNow >= _offlineUntil)
+        {
+            var online = await TryOnlineAsync(text, voiceId[OnlinePrefix.Length..], settings, ct);
+            if (online is not null) return (online, true);
         }
 
+        // Запасные варианты: естественный голос без интернета, затем голос Windows
+        if (!voiceId.StartsWith(PiperPrefix, StringComparison.Ordinal) && _piper.IsAvailable)
+        {
+            var local = await TryPiperAsync(text, PreferredPiperVoice(), settings.Rate, ct);
+            if (local is not null) return (local, false);
+        }
         var fallback = await WindowsAsync(text, null, settings.Rate, ct);
         State = VoiceState.WindowsFallback;
         return (fallback, false);
+    }
+
+    private async Task<AudioClip?> TryPiperAsync(string text, string voice, int rate, CancellationToken ct)
+    {
+        try
+        {
+            var clip = await _piper.SynthesizeAsync(text, voice, rate, ct);
+            State = VoiceState.Local;
+            return clip;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Голос Piper", ex);
+            return null;
+        }
+    }
+
+    private async Task<AudioClip?> TryOnlineAsync(string text, string voice, NarrationSettings settings, CancellationToken ct)
+    {
+        await _onlineGate.WaitAsync(ct);
+        try
+        {
+            var mp3 = await _online.SynthesizeAsync(text, voice, settings.Rate * 5, settings.Pitch * 2, ct);
+            var clip = await Task.Run(() => AudioClip.FromMp3(mp3), ct);
+            State = VoiceState.Online;
+            return clip;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Нет интернета или сервис недоступен в регионе — 5 минут не пытаемся, работаем без него
+            Log.Error("Голос из интернета", ex);
+            _offlineUntil = DateTime.UtcNow + OfflineRetryDelay;
+            return null;
+        }
+        finally
+        {
+            _onlineGate.Release();
+        }
     }
 
     private async Task<AudioClip> WindowsAsync(string text, string? voice, int rate, CancellationToken ct)
@@ -143,6 +225,12 @@ public sealed class SpeechService
             State = VoiceState.Unavailable;
             throw;
         }
+    }
+
+    private string PreferredPiperVoice()
+    {
+        var voices = _piper.InstalledVoices();
+        return voices.FirstOrDefault(v => v.Contains("irina", StringComparison.Ordinal)) ?? voices[0];
     }
 
     private AudioClip? TryGetCached(string key)

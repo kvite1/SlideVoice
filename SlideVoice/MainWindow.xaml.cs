@@ -63,7 +63,8 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(ShellViewModel.HintsEnabled)) UpdateHintsIcon();
     }
 
-    private void UpdateHintsIcon() => HintsIcon.Text = Shell?.HintsEnabled == false ? "🔇" : "🔊";
+    /// <summary>Значок динамика: со звуком — подсказки включены, перечёркнутый — выключены.</summary>
+    private void UpdateHintsIcon() => HintsIcon.Text = Shell?.HintsEnabled == true ? "\uE767" : "\uE74F";
 
     /// <summary>
     /// Окно без системной рамки при разворачивании выходит за край экрана

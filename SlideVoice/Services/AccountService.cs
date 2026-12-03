@@ -25,6 +25,7 @@ public sealed partial class AccountService
     };
 
     private const string OldDefaultVoice = "neural:ru-RU-SvetlanaNeural";
+    private const int HistoryLimit = 300;
 
     private readonly string _path;
     private readonly string _devicePath;
@@ -108,7 +109,11 @@ public sealed partial class AccountService
         try
         {
             if (File.Exists(_devicePath))
-                return JsonSerializer.Deserialize<NarrationSettings>(File.ReadAllText(_devicePath), JsonOptions) ?? new();
+            {
+                var settings = JsonSerializer.Deserialize<NarrationSettings>(File.ReadAllText(_devicePath), JsonOptions) ?? new();
+                MigrateToV23(settings);
+                return settings;
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -130,19 +135,58 @@ public sealed partial class AccountService
         }
     }
 
-    /// <summary>Профили из прошлых версий получают новый живой голос по умолчанию.</summary>
+    /// <summary>Профили из прошлых версий переводятся на новые значения по умолчанию.</summary>
     private bool MigrateSettings()
     {
         var changed = false;
         foreach (var account in _accounts)
         {
+            account.History ??= new List<HistoryEntry>();
             var s = account.Settings ??= new NarrationSettings();
-            if (s.MigratedToV22) continue;
-            if (s.VoiceId is null or OldDefaultVoice) s.VoiceId = NarrationSettings.DefaultVoiceId;
-            s.MigratedToV22 = true;
-            changed = true;
+            if (!s.MigratedToV22)
+            {
+                if (s.VoiceId is null or OldDefaultVoice) s.VoiceId = NarrationSettings.DefaultVoiceId;
+                s.MigratedToV22 = true;
+                changed = true;
+            }
+            changed |= MigrateToV23(s);
         }
         return changed;
+    }
+
+    /// <summary>
+    /// Версия 2.3: голоса из интернета у многих не работают — переходим на голос без интернета;
+    /// подсказки по умолчанию выключены и включаются только кнопкой.
+    /// </summary>
+    private static bool MigrateToV23(NarrationSettings s)
+    {
+        if (s.MigratedToV23) return false;
+        if (s.VoiceId?.StartsWith("neural:", StringComparison.Ordinal) != false) s.VoiceId = NarrationSettings.DefaultVoiceId;
+        if (s.HintVoiceId?.StartsWith("neural:", StringComparison.Ordinal) != false) s.HintVoiceId = NarrationSettings.SameAsNarration;
+        s.VoiceHints = false;
+        s.MigratedToV23 = true;
+        return true;
+    }
+
+    // ----- история озвучивания ------------------------------------------------
+
+    public void AddHistory(UserAccount account, string filePath, string action)
+    {
+        account.History.Insert(0, new HistoryEntry
+        {
+            FilePath = filePath,
+            FileName = Path.GetFileName(filePath),
+            Action = action,
+        });
+        if (account.History.Count > HistoryLimit)
+            account.History.RemoveRange(HistoryLimit, account.History.Count - HistoryLimit);
+        Save();
+    }
+
+    public void ClearHistory(UserAccount account)
+    {
+        account.History.Clear();
+        Save();
     }
 
     // ----- пароли ---------------------------------------------------------

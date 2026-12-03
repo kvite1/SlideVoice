@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:SlideVoice.Controls">
 
     <!-- ===== Палитра: чёрный фон и жёлтые акценты (контраст выше 13:1) ===== -->
     <Color x:Key="Color.Yellow">#FFD400</Color>
@@ -21,6 +22,15 @@
     <SolidColorBrush x:Key="Brush.Error" Color="#FF7A70"/>
 
     <FontFamily x:Key="Font.Main">Segoe UI</FontFamily>
+    <!-- Шрифт значков Windows 11, на Windows 10 — его предшественник -->
+    <FontFamily x:Key="Font.Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <Style x:Key="Text.Icon" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Icons}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
     <!-- ===== Текст ===== -->
@@ -94,12 +104,19 @@
                         BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                         SnapsToDevicePixels="True"/>
                 <Border x:Name="Glow" Background="#FFFFFF" CornerRadius="12" Opacity="0" IsHitTestVisible="False"/>
-                <ContentPresenter Margin="{TemplateBinding Padding}"
-                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                  VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center">
+                    <!-- Значок кнопки (c:ButtonIcon.Glyph) слева от текста -->
+                    <TextBlock x:Name="IconText" Style="{StaticResource Text.Icon}" Margin="0,1,10,0"
+                               Text="{Binding Path=(c:ButtonIcon.Glyph), RelativeSource={RelativeSource TemplatedParent}}"/>
+                    <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                </StackPanel>
             </Grid>
         </Grid>
         <ControlTemplate.Triggers>
+            <Trigger Property="c:ButtonIcon.Glyph" Value="">
+                <Setter TargetName="IconText" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Trigger.EnterActions>
                     <BeginStoryboard>

@@ -67,7 +67,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public void ShowAuth(bool register = false, bool animate = false) =>
         Navigate(new AuthViewModel(this, register, animate));
 
-    public void ShowHome(string? greeting = null) => Navigate(new HomeViewModel(this, greeting));
+    public void ShowHome(string? greeting = null, string? openPath = null) =>
+        Navigate(new HomeViewModel(this, greeting, openPath));
     public void ShowSettings() => Navigate(new SettingsViewModel(this));
     public void ShowProfile() => Navigate(new ProfileViewModel(this));
 
@@ -113,13 +114,36 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// </summary>
     public void SetHintsEnabled(bool enable)
     {
-        Settings.VoiceHints = enable;
-        if (CurrentUser is { } user) Accounts.SaveSettings(user, Settings);
-        else Accounts.SaveDeviceSettings(Settings);
-        ApplySettings();
+        UpdateSettings(s => s.VoiceHints = enable);
         if (enable) Announcer.Say("Голосовые подсказки включены.");
         CurrentPage?.ShowNotice(enable ? "Голосовые подсказки включены (F4 — выключить)."
                                        : "Голосовые подсказки выключены (F4 — включить).");
+    }
+
+    /// <summary>Меняет сохранённые настройки, сразу применяет и запоминает их.</summary>
+    public void UpdateSettings(Action<NarrationSettings> change)
+    {
+        var updated = Settings.Clone();
+        change(updated);
+        ReplaceSettings(updated);
+    }
+
+    /// <summary>Заменяет настройки целиком (кнопка «Сохранить» в настройках).</summary>
+    public void ReplaceSettings(NarrationSettings updated)
+    {
+        if (CurrentUser is { } user) Accounts.SaveSettings(user, updated);
+        else
+        {
+            _guestSettings = updated;
+            Accounts.SaveDeviceSettings(updated);
+        }
+        ApplySettings();
+    }
+
+    /// <summary>Записывает в историю профиля, что и как озвучивалось.</summary>
+    public void RecordHistory(string action)
+    {
+        if (CurrentUser is { } user && Session is { } session) Accounts.AddHistory(user, session.Path, action);
     }
 
     /// <summary>Замолчать сейчас (клавиша Ctrl) — подсказки при этом остаются включены.</summary>
@@ -149,15 +173,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         VoiceStatus = Speech.State switch
         {
-            VoiceState.Neural => "Голос: нейросетевой",
-            VoiceState.WindowsFallback => "Голос: Windows (нет связи)",
+            VoiceState.Local => "Голос: естественный, без интернета",
+            VoiceState.Online => "Голос: из интернета",
+            VoiceState.WindowsFallback => "Голос: запасной Windows",
             VoiceState.Unavailable => "Голос: недоступен",
             _ => "Голос: проверка…",
         };
         if (Speech.State == VoiceState.WindowsFallback && !_offlineNoticeShown)
         {
             _offlineNoticeShown = true;
-            CurrentPage?.ShowNotice("Нет связи с сервисом нейросетевых голосов — пока используется голос Windows.");
+            CurrentPage?.ShowNotice("Выбранный голос сейчас недоступен — используется запасной голос Windows. " +
+                                    "Проверить голоса можно в настройках.");
         }
         else if (Speech.State == VoiceState.Unavailable)
         {

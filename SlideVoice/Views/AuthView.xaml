@@ -42,9 +42,11 @@
                     <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Message}"/>
 
                     <Button Content="{Binding SubmitText}" Style="{StaticResource Button.Primary}" FontSize="20"
+                            c:ButtonIcon.Glyph="{Binding SubmitGlyph}"
                             Margin="0,20,0,10" Padding="22,15" Click="Submit_Click" IsDefault="False"
                             AutomationProperties.Name="{Binding SubmitText}" AutomationProperties.HelpText="{Binding SubmitHelp}"/>
                     <Button Content="{Binding SwitchText}" Style="{StaticResource Button.Secondary}"
+                            c:ButtonIcon.Glyph="{Binding SwitchGlyph}"
                             Command="{Binding SwitchModeCommand}" AutomationProperties.Name="{Binding SwitchText}"
                             AutomationProperties.HelpText="{Binding SwitchHelp}"/>
                 </StackPanel>

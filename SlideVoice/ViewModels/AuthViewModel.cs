@@ -16,7 +16,8 @@ public sealed partial class AuthViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Heading), nameof(Subheading), nameof(SubmitText), nameof(SwitchText),
-                              nameof(SubmitHelp), nameof(SwitchHelp), nameof(CanGoBack))]
+                              nameof(SubmitHelp), nameof(SwitchHelp), nameof(SubmitGlyph), nameof(SwitchGlyph),
+                              nameof(CanGoBack))]
     private bool _isRegisterMode;
 
     [ObservableProperty]
@@ -29,6 +30,9 @@ public sealed partial class AuthViewModel : PageViewModel
     public string Subheading => IsRegisterMode ? "Заполните поля и нажмите «Создать профиль»" : "Введите логин и пароль";
     public string SubmitText => IsRegisterMode ? "СОЗДАТЬ ПРОФИЛЬ" : "ВОЙТИ";
     public string SwitchText => IsRegisterMode ? "Уже есть профиль? Войти" : "Нет профиля? Создать";
+    /// <summary>Значки кнопок: «войти» — замок, «создать профиль» — человек с плюсом, «назад ко входу» — стрелка.</summary>
+    public string SubmitGlyph => IsRegisterMode ? "\uE8FA" : "\uE785";
+    public string SwitchGlyph => IsRegisterMode ? "\uE72B" : "\uE8FA";
     public string SubmitHelp => IsRegisterMode ? "Создаёт новый профиль с введёнными данными" : "Входит в программу с введёнными логином и паролем";
     public string SwitchHelp => IsRegisterMode ? "Возвращает к экрану входа" : "Открывает регистрацию нового профиля";
 

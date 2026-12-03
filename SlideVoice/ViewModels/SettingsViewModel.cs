@@ -65,8 +65,8 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public override string HelpText =>
         "Настройки. Переходите между настройками клавишей Tab. Ползунки двигаются стрелками, " +
-        "переключатели — пробелом. Кнопки Прослушать озвучивают пример с новыми настройками. " +
-        "Не забудьте нажать Сохранить. Escape или кнопка Назад слева вверху — выйти без сохранения.";
+        "переключатели — пробелом. Подсказки настраиваются сразу. Остальное применится после кнопки Сохранить. " +
+        "Escape или кнопка Назад слева вверху — выйти без сохранения.";
 
     public override string EntryAnnouncement => "Настройки. Для справки нажмите F1.";
 
@@ -78,6 +78,46 @@ public sealed partial class SettingsViewModel : PageViewModel
     partial void OnVoiceHintsChanged(bool value)
     {
         if (!_loading && value != Shell.HintsEnabled) Shell.SetHintsEnabled(value);
+    }
+
+    // Настройки подсказок тоже применяются сразу — их удобно подбирать на слух
+    partial void OnHintVolumeChanged(double value) => ApplyHints();
+    partial void OnHintRateChanged(double value) => ApplyHints();
+    partial void OnSelectedHintVoiceChanged(VoiceOption? value) => ApplyHints();
+    partial void OnHintOnHoverChanged(bool value) => ApplyHints();
+    partial void OnHintExplainPurposeChanged(bool value) => ApplyHints();
+
+    private void ApplyHints()
+    {
+        if (_loading) return;
+        Shell.UpdateSettings(s =>
+        {
+            s.HintVolume = (int)Math.Round(HintVolume);
+            s.HintRate = (int)Math.Round(HintRate);
+            s.HintVoiceId = SelectedHintVoice?.Id ?? NarrationSettings.SameAsNarration;
+            s.HintOnHover = HintOnHover;
+            s.HintExplainPurpose = HintExplainPurpose;
+        });
+    }
+
+    [ObservableProperty]
+    private bool _isDiagnosing;
+
+    /// <summary>Проверяет, какие голоса работают на этом компьютере.</summary>
+    [RelayCommand]
+    private async Task DiagnoseAsync()
+    {
+        StopPreview();
+        IsDiagnosing = true;
+        ShowNotice("Проверяю голоса…");
+        try
+        {
+            Notify(await Shell.Speech.DiagnoseAsync());
+        }
+        finally
+        {
+            IsDiagnosing = false;
+        }
     }
 
     [RelayCommand]
@@ -105,9 +145,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void Save()
     {
         StopPreview();
-        if (Shell.CurrentUser is { } user) Shell.Accounts.SaveSettings(user, ToSettings());
-        else Shell.Accounts.SaveDeviceSettings(ToSettings());
-        Shell.ApplySettings();
+        Shell.ReplaceSettings(ToSettings());
         Shell.ShowHome();
         Shell.Announcer.Say("Настройки сохранены.");
     }

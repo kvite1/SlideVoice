@@ -37,7 +37,8 @@
             <!-- Верхняя панель: слева «Назад», справа подсказки и кнопки окна -->
             <Grid Background="{StaticResource Brush.Bar}">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <Button Style="{StaticResource Button.BarAccent}" Content="←  Назад"
+                    <Button Style="{StaticResource Button.BarAccent}" Content="Назад"
+                            xmlns:c="clr-namespace:SlideVoice.Controls" c:ButtonIcon.Glyph="&#xE72B;"
                             Command="{Binding GoBackCommand}"
                             Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="Назад (Esc или Alt+←)"
@@ -55,7 +56,7 @@
                             ToolTip="Включить или выключить голосовые подсказки (F4). Ctrl — замолчать сейчас."
                             AutomationProperties.Name="Голосовые подсказки" AutomationProperties.HelpText="Включает и выключает озвучивание кнопок. F4. Ctrl — замолчать сейчас">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="HintsIcon" Text="🔊" Margin="0,0,8,0" FontFamily="Segoe UI Emoji"/>
+                            <TextBlock x:Name="HintsIcon" Text="&#xE74F;" Margin="0,1,10,0" Style="{StaticResource Text.Icon}"/>
                             <TextBlock Text="{Binding HintsCaption}"/>
                             <TextBlock Text="  (F4)" Opacity="0.8"/>
                         </StackPanel>

@@ -24,10 +24,11 @@ public sealed partial class HomeViewModel : PageViewModel
     private bool _isNarrating;
     private bool _singleSlideMode;
 
-    public HomeViewModel(ShellViewModel shell, string? greeting) : base(shell)
+    public HomeViewModel(ShellViewModel shell, string? greeting, string? openPath = null) : base(shell)
     {
         _greeting = greeting;
-        if (shell.Session is { } session) LoadSession(session);
+        if (openPath is not null) _ = LoadFileAsync(openPath);          // «Открыть снова» из истории
+        else if (shell.Session is { } session) LoadSession(session);
     }
 
     public ObservableCollection<SlideItem> Slides { get; } = new();
@@ -81,18 +82,28 @@ public sealed partial class HomeViewModel : PageViewModel
             Filter = PresentationReader.FileFilter,
         };
         if (dialog.ShowDialog() != true) return;
+        await LoadFileAsync(dialog.FileName);
+    }
 
+    /// <summary>Читает презентацию из файла и показывает её слайды.</summary>
+    private async Task LoadFileAsync(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Notify($"Файл не найден: {path}. Возможно, его переместили или удалили.", error: true);
+            return;
+        }
         try
         {
             IsBusy = true;
             Status = "Читаю презентацию…";
-            var slides = await Task.Run(() => PresentationReader.Read(dialog.FileName));
+            var slides = await Task.Run(() => PresentationReader.Read(path));
             if (slides.Count == 0)
             {
                 Notify("В презентации нет слайдов.", error: true);
                 return;
             }
-            var session = new PresentationSession { Path = dialog.FileName, Slides = slides };
+            var session = new PresentationSession { Path = path, Slides = slides };
             Shell.Session = session;
             LoadSession(session);
             Progress = 0;
@@ -118,6 +129,7 @@ public sealed partial class HomeViewModel : PageViewModel
     private void PlayAll()
     {
         if (!EnsureOpened()) return;
+        Shell.RecordHistory("прослушана вся презентация");
         _ = NarrateAsync(0, singleSlide: false);
     }
 
@@ -126,7 +138,9 @@ public sealed partial class HomeViewModel : PageViewModel
     private void PlaySlide()
     {
         if (!EnsureOpened()) return;
-        _ = NarrateAsync(SelectedSlide?.Index ?? 0, singleSlide: true);
+        var slide = SelectedSlide ?? Slides[0];
+        Shell.RecordHistory($"прослушан слайд {slide.Content.Number}");
+        _ = NarrateAsync(slide.Index, singleSlide: true);
     }
 
     [RelayCommand]
@@ -168,6 +182,7 @@ public sealed partial class HomeViewModel : PageViewModel
                                                             progress, cts.Token);
             EndWork(cts);
             Status = $"Сохранено: {Path.GetFileName(result.AudioPath)}";
+            Shell.RecordHistory($"сохранена озвучка в файл {Path.GetFileName(result.AudioPath)} ({result.Duration:mm\\:ss})");
             Notify($"Готово. Длительность {result.Duration:mm\\:ss}. Рядом сохранены тайминги слайдов и субтитры.");
         }
         catch (OperationCanceledException)

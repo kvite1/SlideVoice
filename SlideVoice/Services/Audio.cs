@@ -20,7 +20,33 @@ public sealed class AudioClip
 
     public static AudioClip FromMp3(byte[] mp3)
     {
-        using var reader = new Mp3FileReader(new MemoryStream(mp3));
+        try
+        {
+            using var reader = new Mp3FileReader(new MemoryStream(mp3));
+            return new AudioClip(Decode(reader.ToSampleProvider()));
+        }
+        catch (Exception ex)
+        {
+            // В некоторых сборках Windows нет MP3-кодека ACM — пробуем Media Foundation
+            Log.Error("MP3 через ACM", ex);
+            var temp = Path.Combine(Path.GetTempPath(), $"slidevoice-{Guid.NewGuid():N}.mp3");
+            File.WriteAllBytes(temp, mp3);
+            try
+            {
+                using var reader = new MediaFoundationReader(temp);
+                return new AudioClip(Decode(reader.ToSampleProvider()));
+            }
+            finally
+            {
+                try { File.Delete(temp); } catch (IOException) { }
+            }
+        }
+    }
+
+    /// <summary>WAV любого формата (так отдаёт звук Piper).</summary>
+    public static AudioClip FromWav(byte[] wav)
+    {
+        using var reader = new WaveFileReader(new MemoryStream(wav));
         return new AudioClip(Decode(reader.ToSampleProvider()));
     }
 

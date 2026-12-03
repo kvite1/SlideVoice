@@ -12,10 +12,54 @@
                 </StackPanel>
             </DockPanel>
 
-            <!-- 01 Личные данные -->
+            <!-- 01 История озвучивания -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="01   Личные данные" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="01   История озвучивания" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="Какие презентации и когда вы слушали или сохраняли в аудио. Новые записи — сверху."
+                               Style="{StaticResource Text.CardHint}"/>
+                    <TextBlock Text="Пока пусто: история появится, когда вы озвучите презентацию."
+                               FontSize="18" Foreground="{StaticResource Brush.Muted}" Margin="0,4,0,4"
+                               Visibility="{Binding IsHistoryEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                    <ListBox x:Name="HistoryList" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedEntry}"
+                             MaxHeight="300" KeyboardNavigation.TabNavigation="Once"
+                             Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisibility}}"
+                             AutomationProperties.Name="История озвучивания"
+                             AutomationProperties.HelpText="Стрелками выберите запись, Enter — открыть презентацию снова">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Text="&#xE81C;"
+                                               FontSize="18" Margin="0,0,14,0"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding FileName}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock FontSize="15" Opacity="0.85">
+                                            <Run Text="{Binding When, StringFormat='{}{0:d MMMM yyyy, HH:mm}', ConverterCulture=ru-RU, Mode=OneWay}"/>
+                                            <Run Text=" — "/>
+                                            <Run Text="{Binding Action, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <WrapPanel Margin="0,14,0,0" Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisibility}}">
+                        <Button Content="Открыть снова" Style="{StaticResource Button.Primary}" Margin="0,0,12,0"
+                                c:ButtonIcon.Glyph="&#xE8E5;" Command="{Binding OpenAgainCommand}"
+                                AutomationProperties.Name="Открыть снова"
+                                AutomationProperties.HelpText="Открывает выбранную в истории презентацию на главном экране"/>
+                        <Button Content="Очистить историю" Style="{StaticResource Button.Secondary}"
+                                c:ButtonIcon.Glyph="&#xE74D;" Command="{Binding ClearHistoryCommand}"
+                                AutomationProperties.Name="Очистить историю"
+                                AutomationProperties.HelpText="Удаляет все записи истории озвучивания"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 02 Личные данные -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="02   Личные данные" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Text="Логин используется для входа. Латинские буквы, цифры, точка, дефис, подчёркивание."
                                Style="{StaticResource Text.CardHint}"/>
                     <TextBlock Text="Имя" Style="{StaticResource Text.Label}"/>
@@ -25,14 +69,15 @@
                     <TextBlock Text="Электронная почта (необязательно)" Style="{StaticResource Text.Label}"/>
                     <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Электронная почта"/>
                     <Button Content="СОХРАНИТЬ ДАННЫЕ" Style="{StaticResource Button.Primary}" HorizontalAlignment="Left"
+                            c:ButtonIcon.Glyph="&#xE74E;"
                             Margin="0,20,0,0" Command="{Binding SaveProfileCommand}" AutomationProperties.Name="Сохранить данные" AutomationProperties.HelpText="Сохраняет имя, логин и почту"/>
                 </StackPanel>
             </Border>
 
-            <!-- 02 Смена пароля -->
+            <!-- 03 Смена пароля -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="02   Смена пароля" Style="{StaticResource Text.CardTitle}"/>
+                    <TextBlock Text="03   Смена пароля" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Text="Новый пароль — не короче 8 символов, с буквами и цифрами." Style="{StaticResource Text.CardHint}"/>
                     <TextBlock Text="Текущий пароль" Style="{StaticResource Text.Label}"/>
                     <c:PasswordInput x:Name="CurrentField" Label="Текущий пароль" IsRevealed="{Binding IsChecked, ElementName=RevealBox}"/>
@@ -42,6 +87,7 @@
                     <c:PasswordInput x:Name="RepeatField" Label="Повторите новый пароль" IsRevealed="{Binding IsChecked, ElementName=RevealBox}"/>
                     <CheckBox x:Name="RevealBox" Content="Показать пароли" Margin="0,16,0,0" AutomationProperties.Name="Показать пароли" AutomationProperties.HelpText="Показывает введённые символы вместо точек"/>
                     <Button Content="СМЕНИТЬ ПАРОЛЬ" Style="{StaticResource Button.Primary}" HorizontalAlignment="Left"
+                            c:ButtonIcon.Glyph="&#xE8D7;"
                             Margin="0,20,0,0" Click="ChangePassword_Click" AutomationProperties.Name="Сменить пароль" AutomationProperties.HelpText="Заменяет текущий пароль новым"/>
                 </StackPanel>
             </Border>

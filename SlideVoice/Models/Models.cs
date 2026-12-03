@@ -39,15 +39,18 @@ public sealed record SlideContent(
 /// <summary>Настройки озвучивания и интерфейса конкретного пользователя.</summary>
 public sealed class NarrationSettings
 {
-    /// <summary>Голос по умолчанию: живой разговорный, похожий на голоса ИИ-ассистентов.</summary>
-    public const string DefaultVoiceId = "neural:en-US-AvaMultilingualNeural";
+    /// <summary>
+    /// Пустая строка — голос по умолчанию: естественный голос без интернета (Piper, Ирина),
+    /// а если его нет — голос из интернета.
+    /// </summary>
+    public const string DefaultVoiceId = "";
 
     /// <summary>Значение «как у презентации» для голоса подсказок.</summary>
     public const string SameAsNarration = "";
 
     // ----- Чтение презентации -----
 
-    /// <summary>Голос: "neural:…" (нейросетевой) или "windows:…" (установленный в Windows).</summary>
+    /// <summary>Голос: "piper:…" (без интернета), "neural:…" (из интернета) или "windows:…".</summary>
     public string VoiceId { get; set; } = DefaultVoiceId;
 
     /// <summary>Скорость: от −10 (медленно) до +10 (быстро), 0 — обычная.</summary>
@@ -82,8 +85,8 @@ public sealed class NarrationSettings
 
     // ----- Голосовые подсказки интерфейса -----
 
-    /// <summary>Подсказки включены (кнопка в верхней панели, F4).</summary>
-    public bool VoiceHints { get; set; } = true;
+    /// <summary>Подсказки включены. По умолчанию выключены — включаются кнопкой в верхней панели или F4.</summary>
+    public bool VoiceHints { get; set; }
 
     /// <summary>Голос подсказок; пустая строка — как у презентации.</summary>
     public string HintVoiceId { get; set; } = SameAsNarration;
@@ -105,6 +108,9 @@ public sealed class NarrationSettings
 
     /// <summary>Профиль уже переведён на голоса версии 2.2 (служебное поле).</summary>
     public bool MigratedToV22 { get; set; }
+
+    /// <summary>Профиль переведён на версию 2.3: голос без интернета, подсказки выключены (служебное поле).</summary>
+    public bool MigratedToV23 { get; set; }
 
     public NarrationSettings Clone() => (NarrationSettings)MemberwiseClone();
 
@@ -130,6 +136,21 @@ public sealed class UserAccount
     public int HashIterations { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
     public NarrationSettings Settings { get; set; } = new();
+
+    /// <summary>История озвучивания: новые записи в начале списка.</summary>
+    public List<HistoryEntry> History { get; set; } = new();
+}
+
+/// <summary>Запись истории: какую презентацию и как озвучивали.</summary>
+public sealed class HistoryEntry
+{
+    public DateTimeOffset When { get; set; } = DateTimeOffset.Now;
+    public string FileName { get; set; } = "";
+    public string FilePath { get; set; } = "";
+    public string Action { get; set; } = "";
+
+    public override string ToString() =>
+        $"{When.LocalDateTime:d MMMM yyyy, HH:mm} — {FileName} — {Action}";
 }
 
 /// <summary>Результат операции: успех или текст ошибки для пользователя.</summary>
