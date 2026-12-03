@@ -22,6 +22,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private bool _offlineNoticeShown;
 
     [ObservableProperty]
+    private string _voiceStatus = "Голос: проверка…";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanGoBack))]
     private PageViewModel? _currentPage;
 
@@ -38,8 +41,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Speech = speech;
         Narration = narration;
         Announcer = announcer;
-        speech.WentOffline += (_, _) => Application.Current?.Dispatcher.BeginInvoke(new Action(OnWentOffline));
+        speech.StateChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(new Action(OnVoiceStateChanged));
         ApplySettings();
+        _ = speech.WarmUpAsync(Settings);
         CurrentPage = new SplashViewModel(this);
         Announcer.Say(CurrentPage.EntryAnnouncement);
     }
@@ -135,11 +139,24 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(PageViewModel.CanGoBack)) OnPropertyChanged(nameof(CanGoBack));
     }
 
-    private void OnWentOffline()
+    private void OnVoiceStateChanged()
     {
-        if (_offlineNoticeShown) return;
-        _offlineNoticeShown = true;
-        CurrentPage?.ShowNotice("Нет связи с сервисом нейросетевых голосов — пока используется голос Windows.");
+        VoiceStatus = Speech.State switch
+        {
+            VoiceState.Neural => "Голос: нейросетевой",
+            VoiceState.WindowsFallback => "Голос: Windows (нет связи)",
+            VoiceState.Unavailable => "Голос: недоступен",
+            _ => "Голос: проверка…",
+        };
+        if (Speech.State == VoiceState.WindowsFallback && !_offlineNoticeShown)
+        {
+            _offlineNoticeShown = true;
+            CurrentPage?.ShowNotice("Нет связи с сервисом нейросетевых голосов — пока используется голос Windows.");
+        }
+        else if (Speech.State == VoiceState.Unavailable)
+        {
+            CurrentPage?.ShowNotice($"Синтезатор речи не работает. Подробности в журнале: {Log.FilePath}");
+        }
     }
 
     public void Dispose()

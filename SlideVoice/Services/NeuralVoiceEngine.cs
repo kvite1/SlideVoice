@@ -21,7 +21,7 @@ public sealed class NeuralVoiceEngine
         "{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"}," +
         "\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}";
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
     private readonly string _muid = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 
     /// <param name="voice">Короткое имя, например ru-RU-SvetlanaNeural.</param>

@@ -47,6 +47,9 @@
                                VerticalAlignment="Center" Foreground="{StaticResource Brush.Yellow}"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBlock Text="{Binding VoiceStatus}" VerticalAlignment="Center" Margin="0,0,14,0"
+                               FontSize="14" Foreground="{StaticResource Brush.Muted}"
+                               ToolTip="Какой голос сейчас звучит"/>
                     <Button x:Name="HintsButton" Style="{StaticResource Button.Bar}"
                             Command="{Binding ToggleHintsCommand}"
                             ToolTip="Включить или выключить голосовые подсказки (F4). Ctrl — замолчать сейчас."

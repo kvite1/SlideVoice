@@ -175,6 +175,7 @@ public sealed partial class HomeViewModel : PageViewModel
         catch (Exception ex)
         {
             EndWork(cts);
+            Log.Error("Сохранение аудио", ex);
             Notify($"Не удалось сохранить аудио: {ex.Message}", error: true);
         }
     }
@@ -223,6 +224,7 @@ public sealed partial class HomeViewModel : PageViewModel
         catch (Exception ex)
         {
             Shell.Announcer.Muted = false;
+            Log.Error("Чтение презентации", ex);
             Notify($"Ошибка синтезатора речи: {ex.Message}", error: true);
         }
         finally

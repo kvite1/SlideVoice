@@ -93,7 +93,7 @@ public sealed class AudioPlayer : IDisposable
             if (e.Exception is not null) finished.TrySetException(e.Exception);
             else finished.TrySetResult();
         };
-        output.Init(provider);
+        output.Init(provider, convertTo16Bit: true);   // 16 бит поддерживает любая звуковая карта
         _output = output;
         output.Play();
 

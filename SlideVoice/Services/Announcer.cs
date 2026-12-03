@@ -74,16 +74,20 @@ public sealed class Announcer : IDisposable
         _importantPlaying = important;
         try
         {
-            var clip = await _speech.SynthesizeAsync(text, Settings, cts.Token);
+            // Синтез не отменяем, даже если пользователь уже перешёл к другой кнопке:
+            // фраза попадёт в кэш, а при отсутствии связи сервис успеет переключиться на голос Windows.
+            // Отменяется только воспроизведение устаревшей подсказки.
+            var clip = await _speech.SynthesizeAsync(text, Settings, CancellationToken.None);
             if (cts.IsCancellationRequested || Suspended) return;
             await _player.PlayAsync(clip, Settings.Volume / 100.0 * HintVolumeFactor, cts.Token);
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Подсказка не прозвучала — интерфейс продолжает работать
+            // Подсказка не прозвучала — интерфейс продолжает работать, причина записана в журнал
+            Log.Error("Подсказка", ex);
         }
         finally
         {

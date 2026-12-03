@@ -2,6 +2,15 @@ using SlideVoice.Models;
 
 namespace SlideVoice.Services;
 
+/// <summary>Какой голос сейчас реально звучит.</summary>
+public enum VoiceState
+{
+    Checking,
+    Neural,
+    WindowsFallback,
+    Unavailable,
+}
+
 /// <summary>
 /// Единая точка синтеза речи: выбирает движок по голосу, кэширует короткие фразы
 /// (подсказки звучат мгновенно со второго раза) и при отсутствии интернета
@@ -23,13 +32,27 @@ public sealed class SpeechService
 
     private readonly NeuralVoiceEngine _neural = new();
     private readonly WindowsVoiceEngine _windows = new();
+    private readonly SemaphoreSlim _neuralGate = new(3, 3);   // не больше трёх запросов к сервису одновременно
     private readonly Dictionary<string, AudioClip> _cache = new();
     private readonly Queue<string> _cacheOrder = new();
     private readonly object _cacheLock = new();
     private DateTime _offlineUntil = DateTime.MinValue;
+    private VoiceState _state = VoiceState.Checking;
 
-    /// <summary>Сообщает, что нейросетевой голос недоступен и используется голос Windows.</summary>
-    public event EventHandler? WentOffline;
+    /// <summary>Меняется, когда голос переключается между нейросетевым и голосом Windows.</summary>
+    public event EventHandler? StateChanged;
+
+    public VoiceState State
+    {
+        get => _state;
+        private set
+        {
+            if (_state == value) return;
+            _state = value;
+            Log.Info($"Состояние голоса: {value}");
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     public bool IsOffline => DateTime.UtcNow < _offlineUntil;
 
@@ -39,6 +62,13 @@ public sealed class SpeechService
         voices.AddRange(_windows.InstalledVoices()
             .Select(v => new VoiceOption(WindowsPrefix + v.Name, $"{v.Name} — голос Windows ({v.Culture}), без интернета")));
         return voices;
+    }
+
+    /// <summary>Проверка связи при запуске: заодно готовит в кэше первую фразу.</summary>
+    public async Task WarmUpAsync(NarrationSettings settings)
+    {
+        try { await SynthesizeAsync("Готово.", settings, CancellationToken.None); }
+        catch (Exception ex) { Log.Error("Проверка голоса", ex); }
     }
 
     public async Task<AudioClip> SynthesizeAsync(string text, NarrationSettings settings, CancellationToken ct)
@@ -52,33 +82,59 @@ public sealed class SpeechService
         return clip;
     }
 
-    private async Task<(AudioClip Clip, bool AsRequested)> SynthesizeUncachedAsync(string text, NarrationSettings settings, CancellationToken ct)
+    private async Task<(AudioClip Clip, bool AsRequested)> SynthesizeUncachedAsync(
+        string text, NarrationSettings settings, CancellationToken ct)
     {
         var id = settings.VoiceId ?? NarrationSettings.DefaultVoiceId;
 
         if (id.StartsWith(WindowsPrefix, StringComparison.Ordinal))
-            return (await _windows.SynthesizeAsync(text, id[WindowsPrefix.Length..], settings.Rate, ct), true);
+            return (await WindowsAsync(text, id[WindowsPrefix.Length..], settings.Rate, ct), true);
 
         var voice = id.StartsWith(NeuralPrefix, StringComparison.Ordinal) ? id[NeuralPrefix.Length..] : NeuralVoices[0].Voice;
         if (!IsOffline)
         {
+            await _neuralGate.WaitAsync(ct);
             try
             {
                 var mp3 = await _neural.SynthesizeAsync(text, voice, settings.Rate * 5, settings.Pitch * 2, ct);
-                return (await Task.Run(() => AudioClip.FromMp3(mp3), ct), true);
+                var clip = await Task.Run(() => AudioClip.FromMp3(mp3), ct);
+                State = VoiceState.Neural;
+                return (clip, true);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Нет интернета или сервис недоступен — минуту работаем на голосе Windows
+                // Нет интернета, сервис недоступен или истекло время ожидания —
+                // минуту работаем на голосе Windows, потом пробуем снова
+                Log.Error("Нейросетевой голос", ex);
                 _offlineUntil = DateTime.UtcNow + OfflineRetryDelay;
-                WentOffline?.Invoke(this, EventArgs.Empty);
+            }
+            finally
+            {
+                _neuralGate.Release();
             }
         }
-        return (await _windows.SynthesizeAsync(text, null, settings.Rate, ct), false);
+
+        var fallback = await WindowsAsync(text, null, settings.Rate, ct);
+        State = VoiceState.WindowsFallback;
+        return (fallback, false);
+    }
+
+    private async Task<AudioClip> WindowsAsync(string text, string? voice, int rate, CancellationToken ct)
+    {
+        try
+        {
+            return await _windows.SynthesizeAsync(text, voice, rate, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Error("Голос Windows", ex);
+            State = VoiceState.Unavailable;
+            throw;
+        }
     }
 
     private AudioClip? TryGetCached(string key)
