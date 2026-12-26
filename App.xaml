@@ -1,0 +1,21 @@
+<Application x:Class="SlideVoice.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SlideVoice.ViewModels"
+             xmlns:views="clr-namespace:SlideVoice.Views"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Theme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Каждой модели экрана соответствует своё представление -->
+            <DataTemplate DataType="{x:Type vm:SplashViewModel}"><views:SplashView/></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:AuthViewModel}"><views:AuthView/></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView/></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView/></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ProfileViewModel}"><views:ProfileView/></DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
