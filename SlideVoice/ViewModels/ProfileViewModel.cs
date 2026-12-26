@@ -42,6 +42,12 @@ public sealed partial class ProfileViewModel : PageViewModel
     [RelayCommand]
     private void ClearHistory()
     {
+        // Удаление нельзя отменить — сначала спрашиваем (ГОСТ Р 52872-2019, п. 3.3.4)
+        if (!Shell.Confirm($"Удалить все записи истории ({History.Count})? Отменить это будет нельзя."))
+        {
+            Notify("История не изменилась.");
+            return;
+        }
         Shell.Accounts.ClearHistory(Shell.CurrentUser!);
         History.Clear();
         OnPropertyChanged(nameof(HasHistory));
@@ -54,6 +60,8 @@ public sealed partial class ProfileViewModel : PageViewModel
     [ObservableProperty] private string _email;
 
     public string MemberSince { get; }
+
+    public override string Title => "Мой профиль";
 
     public override string HelpText =>
         "Профиль. В первой карточке — история: какие презентации и когда озвучивались. " +

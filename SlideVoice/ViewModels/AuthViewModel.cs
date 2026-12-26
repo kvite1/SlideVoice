@@ -42,6 +42,8 @@ public sealed partial class AuthViewModel : PageViewModel
     public string SubmitHelp => IsRegisterMode ? "Создаёт новый профиль с введёнными данными" : "Входит в программу с введёнными логином и паролем";
     public string SwitchHelp => IsRegisterMode ? "Возвращает к экрану входа" : "Открывает регистрацию нового профиля";
 
+    public override string Title => Heading;
+
     public override string HelpText => IsRegisterMode
         ? "Регистрация. Заполните имя и логин и дважды введите пароль, " +
           "затем нажмите Создать профиль. Пароль — не короче восьми символов, с буквами и цифрами. " +

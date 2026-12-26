@@ -118,8 +118,14 @@ public sealed class NarrationSettings
     /// <summary>Добавлять назначение элемента («открывает настройки голоса…»), а не только название.</summary>
     public bool HintExplainPurpose { get; set; } = true;
 
-    /// <summary>Масштаб интерфейса: 1.0, 1.2 или 1.4.</summary>
+    /// <summary>Масштаб интерфейса: от 1.0 до 2.0 (200 %).</summary>
     public double UiScale { get; set; } = 1.0;
+
+    /// <summary>
+    /// Анимация интерфейса (плавное увеличение кнопок, выезд карточек).
+    /// Работает, только если анимация включена и в Windows.
+    /// </summary>
+    public bool Animations { get; set; } = true;
 
     /// <summary>Профиль уже переведён на голоса версии 2.2 (служебное поле).</summary>
     public bool MigratedToV22 { get; set; }

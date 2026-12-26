@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SlideVoice.Accessibility;
 using SlideVoice.Models;
 using SlideVoice.Services;
 
@@ -26,7 +27,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private string _voiceStatus = "Голос: проверка…";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGoBack))]
+    [NotifyPropertyChangedFor(nameof(CanGoBack), nameof(WindowTitle))]
     private PageViewModel? _currentPage;
 
     [ObservableProperty]
@@ -60,6 +61,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public PresentationSession? Session { get; set; }
 
     public bool CanGoBack => CurrentPage?.CanGoBack == true;
+
+    /// <summary>
+    /// Заголовок окна называет текущий экран — его первым произносит диктор
+    /// и показывают панель задач и Alt+Tab (ГОСТ Р 52872-2019, п. 2.4.2).
+    /// </summary>
+    public string WindowTitle => string.IsNullOrEmpty(CurrentPage?.Title)
+        ? "SlideVoice — озвучивание презентаций"
+        : $"{CurrentPage.Title} — SlideVoice";
     public string HintsCaption => HintsEnabled ? "Подсказки: ВКЛ" : "Подсказки: ВЫКЛ";
 
     // ----- навигация -------------------------------------------------------
@@ -113,6 +122,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public void ApplySettings()
     {
         UiScale = Settings.UiScale;
+        Motion.Apply(Settings.Animations);
         Announcer.Apply(Settings);
         HintsEnabled = Settings.VoiceHints;
     }
@@ -140,6 +150,21 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (enable) Announcer.Say("Голосовые подсказки включены.");
         CurrentPage?.ShowNotice(enable ? "Голосовые подсказки включены (F4 — выключить)."
                                        : "Голосовые подсказки выключены (F4 — включить).");
+    }
+
+    /// <summary>
+    /// Подтверждение перед действием, которое нельзя отменить (ГОСТ Р 52872-2019, п. 3.3.4).
+    /// Стандартное окно Windows: его читают все экранные дикторы, кнопка по умолчанию — «Нет».
+    /// </summary>
+    public bool Confirm(string question)
+    {
+        Announcer.Say(question + " Да или нет?");
+        var owner = Application.Current?.MainWindow;
+        var answer = owner is null
+            ? MessageBox.Show(question, "SlideVoice — подтверждение", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            : MessageBox.Show(owner, question, "SlideVoice — подтверждение", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        Announcer.Stop();
+        return answer == MessageBoxResult.Yes;
     }
 
     private void ForgetSession(UserAccount account)
@@ -195,6 +220,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(PageViewModel.CanGoBack)) OnPropertyChanged(nameof(CanGoBack));
+        if (e.PropertyName is nameof(PageViewModel.Title) or nameof(AuthViewModel.Heading)) OnPropertyChanged(nameof(WindowTitle));
     }
 
     private void OnVoiceStateChanged()
@@ -232,6 +258,9 @@ public abstract partial class PageViewModel : ObservableObject
     protected PageViewModel(ShellViewModel shell) => Shell = shell;
 
     protected ShellViewModel Shell { get; }
+
+    /// <summary>Название экрана для заголовка окна.</summary>
+    public virtual string Title => "";
 
     /// <summary>Что произносится по F1.</summary>
     public abstract string HelpText { get; }
@@ -278,6 +307,7 @@ public sealed class SplashViewModel : PageViewModel
 {
     public SplashViewModel(ShellViewModel shell) : base(shell) { }
 
+    public override string Title => "Заставка";
     public override string HelpText => "Заставка. Нажмите любую клавишу, чтобы продолжить.";
     public override string EntryAnnouncement => "СлайдВойс. Озвучивание презентаций.";
 

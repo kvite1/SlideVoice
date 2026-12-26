@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using SlideVoice.Accessibility;
 using SlideVoice.ViewModels;
 
 namespace SlideVoice.Views;
@@ -29,7 +30,8 @@ public partial class SplashView : UserControl
         Loaded += (_, _) =>
         {
             Keyboard.Focus(this);
-            _typing.Start();
+            if (Motion.IsOn) _typing.Start();
+            else ShowStill();
         };
         PreviewKeyDown += (_, e) => { e.Handled = true; Finish(); };
         PreviewMouseDown += (_, _) => Finish();
@@ -45,6 +47,19 @@ public partial class SplashView : UserControl
         Subtitle.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(400)));
         var pause = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
         pause.Tick += (_, _) => { pause.Stop(); FlyToCorner(); };
+        pause.Start();
+    }
+
+    /// <summary>
+    /// Анимация выключена: название и подпись показываются сразу и без движения,
+    /// через полторы секунды — экран входа (любая клавиша — сразу).
+    /// </summary>
+    private void ShowStill()
+    {
+        Logo.Text = AppName;
+        Subtitle.Opacity = 1;
+        var pause = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        pause.Tick += (_, _) => { pause.Stop(); Finish(); };
         pause.Start();
     }
 

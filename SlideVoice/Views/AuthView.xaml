@@ -7,23 +7,30 @@
         <StackPanel>
             <TextBlock Text="SlideVoice" FontSize="32" FontWeight="Bold" Foreground="{StaticResource Brush.Yellow}"/>
 
-            <Border x:Name="CardBorder" Style="{StaticResource Card}" Width="640" Margin="0,30,0,30" Padding="34,30">
+            <!-- Ширина ограничена сверху, а не задана жёстко: при увеличении интерфейса карточка сужается вместе с окном -->
+            <Border x:Name="CardBorder" Style="{StaticResource Card}" MaxWidth="640" Margin="0,30,0,30" Padding="34,30">
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="CardMove"/>
                 </Border.RenderTransform>
                 <StackPanel>
-                    <TextBlock Text="{Binding Heading}" FontSize="30" FontWeight="Bold" Foreground="{StaticResource Brush.Yellow}"/>
+                    <TextBlock Text="{Binding Heading}" FontSize="30" FontWeight="Bold" Foreground="{StaticResource Brush.Yellow}"
+                               TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
                     <TextBlock Text="{Binding Subheading}" Style="{StaticResource Text.Subtitle}"/>
 
                     <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="Имя" Style="{StaticResource Text.Label}"/>
                         <TextBox x:Name="NameBox" Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
-                                 AutomationProperties.Name="Имя" AutomationProperties.HelpText="Как к вам обращаться"/>
+                                 AutomationProperties.Name="Имя" AutomationProperties.HelpText="Как к вам обращаться"
+                                 AutomationProperties.IsRequiredForForm="True"/>
                     </StackPanel>
 
                     <TextBlock Text="Логин" Style="{StaticResource Text.Label}"/>
                     <TextBox x:Name="LoginBox" Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}"
-                             AutomationProperties.Name="Логин" AutomationProperties.HelpText="Латинские буквы и цифры, от 3 символов"/>
+                             AutomationProperties.Name="Логин" AutomationProperties.HelpText="Латинские буквы и цифры, от 3 символов"
+                             AutomationProperties.IsRequiredForForm="True"/>
+                    <!-- Правила заполнения видны до ввода, а не только в сообщении об ошибке (п. 3.3.2) -->
+                    <TextBlock Text="Латинские буквы и цифры, не короче 3 символов." Style="{StaticResource Text.CardHint}" Margin="0,6,0,0"
+                               Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVisibility}}"/>
 
                     <TextBlock Text="Пароль" Style="{StaticResource Text.Label}"/>
                     <c:PasswordInput x:Name="PasswordField" Label="Пароль"

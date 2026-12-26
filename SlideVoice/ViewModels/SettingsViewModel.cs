@@ -31,9 +31,13 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public IReadOnlyList<ScaleOption> Scales { get; } = new[]
     {
+        // До 200 %: ГОСТ Р 52872-2019, п. 1.4.4 — текст увеличивается вдвое без потери содержимого
         new ScaleOption(1.0, "Крупный (100 %)"),
         new ScaleOption(1.2, "Очень крупный (120 %)"),
         new ScaleOption(1.4, "Огромный (140 %)"),
+        new ScaleOption(1.6, "160 %"),
+        new ScaleOption(1.8, "180 %"),
+        new ScaleOption(2.0, "Максимальный (200 %)"),
     };
 
     // Чтение презентации
@@ -72,6 +76,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     // Интерфейс
     [ObservableProperty] private ScaleOption? _selectedScale;
+    [ObservableProperty] private bool _animations;
+
+    public override string Title => "Настройки";
 
     public override string HelpText =>
         "Настройки. Переходите между настройками клавишей Tab. Ползунки двигаются стрелками, " +
@@ -278,6 +285,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             Pronunciations.Add(new PronunciationRule { Word = rule.Word, SayAs = rule.SayAs });
 
         SelectedScale = Scales.OrderBy(o => Math.Abs(o.Value - s.UiScale)).First();
+        Animations = s.Animations;
         _loading = false;
     }
 
@@ -314,6 +322,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         Pronunciations = Pronunciations.Select(r => new PronunciationRule { Word = r.Word, SayAs = r.SayAs }).ToList(),
 
         UiScale = SelectedScale?.Value ?? 1.0,
+        Animations = Animations,
         MigratedToV22 = true,
         MigratedToV23 = true,
     };

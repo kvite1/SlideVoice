@@ -32,7 +32,7 @@
                     <TextBlock Style="{StaticResource Text.CardHint}"
                                Text="Денис и Ирина — естественные голоса, которые работают прямо на компьютере, без интернета."/>
 
-                    <TextBlock Text="Голос" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
+                    <TextBlock Text="Голос чтения презентации" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
                     <ComboBox x:Name="VoiceBox" ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice}"
                               DisplayMemberPath="Title" AutomationProperties.Name="Голос чтения презентации"
                               AutomationProperties.HelpText="Выбирает, каким голосом читаются слайды"/>
@@ -49,7 +49,7 @@
                         <TextBlock Text="Скорость речи" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
-                            Value="{Binding Rate}" AutomationProperties.Name="Скорость чтения"
+                            Value="{Binding Rate}" AutomationProperties.Name="Скорость речи"
                             AutomationProperties.HelpText="Минус — медленнее, плюс — быстрее"/>
 
 
@@ -80,9 +80,9 @@
 
                     <TextBlock Text="Что озвучивать" Style="{StaticResource Text.Label}" Margin="0,20,0,0"/>
                     <CheckBox Content="Названия кнопок при наведении мыши" IsChecked="{Binding HintOnHover}"
-                              AutomationProperties.Name="Называть кнопки при наведении мыши"/>
+                              AutomationProperties.Name="Названия кнопок при наведении мыши"/>
                     <CheckBox Content="Элементы при переходе клавишей Tab" IsChecked="{Binding HintOnFocus}"
-                              AutomationProperties.Name="Называть элементы при переходе клавишей Tab"/>
+                              AutomationProperties.Name="Элементы при переходе клавишей Tab"/>
                     <CheckBox Content="Сообщения программы: «Презентация открыта», «Сохранено», ошибки" IsChecked="{Binding HintMessages}"
                               AutomationProperties.Name="Сообщения программы"
                               AutomationProperties.HelpText="Говорит о результате действий: открытие файла, сохранение, ошибки"/>
@@ -90,13 +90,13 @@
                               AutomationProperties.Name="Объяснять, что делает кнопка"
                               AutomationProperties.HelpText="Например: Настройки. Открывает настройки голоса. Если выключено — только название"/>
 
-                    <TextBlock Text="Голос" Style="{StaticResource Text.Label}" Margin="0,20,0,6"/>
+                    <TextBlock Text="Голос озвучивания действий" Style="{StaticResource Text.Label}" Margin="0,20,0,6"/>
                     <ComboBox ItemsSource="{Binding HintVoices}" SelectedItem="{Binding SelectedHintVoice}"
                               DisplayMemberPath="Title" AutomationProperties.Name="Голос озвучивания действий"/>
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding HintVolume, StringFormat='{}{0:0} %'}"/>
-                        <TextBlock Text="Громкость" Style="{StaticResource Text.Label}"/>
+                        <TextBlock Text="Громкость озвучивания действий" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="0" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10" Tag="процентов"
                             Value="{Binding HintVolume}" AutomationProperties.Name="Громкость озвучивания действий"
@@ -104,7 +104,7 @@
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding HintRate, StringFormat='{}{0:+0;−0;0}'}"/>
-                        <TextBlock Text="Скорость" Style="{StaticResource Text.Label}"/>
+                        <TextBlock Text="Скорость озвучивания действий" Style="{StaticResource Text.Label}"/>
                     </DockPanel>
                     <Slider Minimum="-10" Maximum="10" TickFrequency="1" SmallChange="1" LargeChange="2"
                             Value="{Binding HintRate}" AutomationProperties.Name="Скорость озвучивания действий"
@@ -189,7 +189,7 @@
                     <TextBlock Text="04   Что читать" Style="{StaticResource Text.CardTitle}"/>
                     <TextBlock Text="Какие части слайда произносить." Style="{StaticResource Text.CardHint}"/>
                     <CheckBox Content="Номер слайда («Слайд 3 из 10»)" IsChecked="{Binding ReadSlideNumbers}"
-                              AutomationProperties.Name="Называть номер слайда"/>
+                              AutomationProperties.Name="Номер слайда"/>
                     <CheckBox Content="Заметки докладчика" IsChecked="{Binding ReadNotes}"
                               AutomationProperties.Name="Читать заметки докладчика"/>
                     <CheckBox Content="Пропускать скрытые слайды" IsChecked="{Binding SkipHiddenSlides}"
@@ -219,10 +219,15 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="06   Интерфейс" Style="{StaticResource Text.CardTitle}"/>
-                    <TextBlock Text="Размер элементов на экране." Style="{StaticResource Text.CardHint}"/>
+                    <TextBlock Text="Размер текста и кнопок — до 200 %. Анимацию можно выключить, если она мешает или отвлекает."
+                               Style="{StaticResource Text.CardHint}"/>
+                    <TextBlock Text="Размер интерфейса" Style="{StaticResource Text.Label}" Margin="0,4,0,6"/>
                     <ComboBox ItemsSource="{Binding Scales}" SelectedItem="{Binding SelectedScale}"
                               DisplayMemberPath="Title" AutomationProperties.Name="Размер интерфейса"
-                              AutomationProperties.HelpText="Увеличивает все элементы программы"/>
+                              AutomationProperties.HelpText="Увеличивает текст и все элементы программы, до 200 процентов"/>
+                    <CheckBox Content="Анимация интерфейса" IsChecked="{Binding Animations}" Margin="0,16,0,0"
+                              AutomationProperties.Name="Анимация интерфейса"
+                              AutomationProperties.HelpText="Плавное увеличение кнопок и выезд элементов. Если выключено, всё меняется сразу. Работает, только если анимация включена в Windows"/>
                 </StackPanel>
             </Border>
 

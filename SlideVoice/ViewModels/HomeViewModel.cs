@@ -56,6 +56,8 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public string SlideText => SelectedSlide?.FullText ?? "Здесь появится текст выбранного слайда.";
 
+    public override string Title => "Главная";
+
     public override string HelpText =>
         "Главный экран. Клавиши: Ctrl O — открыть презентацию. F5 — озвучить всю презентацию с начала. " +
         "Shift F5 — озвучить только выбранный слайд. Escape — остановить. " +
@@ -229,7 +231,7 @@ public sealed partial class HomeViewModel : PageViewModel
             {
                 var number = slides[i].Number;
                 SelectedSlide = Slides.FirstOrDefault(s => s.Content.Number == number);
-                Status = singleSlide ? $"Читаю слайд {number}" : $"Читаю слайд {number} из {Slides.Count}";
+                Status = singleSlide ? $"Читаю слайд {number}…" : $"Читаю слайд {number} из {Slides.Count}…";
                 Progress = singleSlide ? 0.5 : (i + 1.0) / slides.Count;
             });
             await Shell.Narration.NarrateAsync(slides, startInPlayable, slides.Count - 1, Shell.Settings,

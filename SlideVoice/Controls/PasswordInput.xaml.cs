@@ -54,6 +54,8 @@ public partial class PasswordInput : UserControl
     {
         AutomationProperties.SetName(Hidden, label);
         AutomationProperties.SetName(Shown, label + ". Пароль показан");
+        AutomationProperties.SetIsRequiredForForm(Hidden, true);
+        AutomationProperties.SetIsRequiredForForm(Shown, true);
     }
 
     private void UpdateMode()

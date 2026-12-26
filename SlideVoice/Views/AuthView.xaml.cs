@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using SlideVoice.Accessibility;
 using SlideVoice.ViewModels;
 
 namespace SlideVoice.Views;
@@ -38,7 +39,8 @@ public partial class AuthView : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         FocusFirstField();
-        if (Model?.AnimateEntrance != true) return;
+        // Анимация выключена в настройках или в Windows — карточка появляется сразу
+        if (Model?.AnimateEntrance != true || !Motion.IsOn) return;
 
         // Карточка плавно выезжает снизу и проявляется
         var duration = TimeSpan.FromMilliseconds(550);
